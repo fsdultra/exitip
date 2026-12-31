@@ -13,7 +13,7 @@ Um servidor TCP simples em C (sockets POSIX, `poll()`) que responde com o endere
 ## Compilação
 
 ```bash
-make                # gera ./pw
+make                # gera pw
 sudo make install   # opcional: instala em /usr/local/bin/pw
 make clean          # remove arquivos de compilação
 ```
@@ -23,8 +23,8 @@ make clean          # remove arquivos de compilação
 As portas de teste devem ser passadas com `-p` ou por um arquivo `-c` (não os dois):
 
 ```bash
-./pw -p <ports> [-p <ports>...] [-l <list_port>]
-./pw -c <config_file> [-l <list_port>]
+pw -p <ports> [-p <ports>...] [-l <list_port>]
+pw -c <config_file> [-l <list_port>]
 ```
 
 Opções:
@@ -35,11 +35,11 @@ Opções:
 - `-h, --help`: exibe a ajuda
 
 ```bash
-./pw -p 8080 -p 8081 -p 9000
-./pw -p 8080,8081,9090
-./pw -p 8080-8090
-./pw -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
-./pw -c /etc/portwatch/portwatch.conf
+pw -p 8080 -p 8081 -p 9000
+pw -p 8080,8081,9090
+pw -p 8080-8090
+pw -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
+pw -c /etc/portwatch/portwatch.conf
 ```
 
 ### Arquivo de configuração
@@ -60,7 +60,7 @@ Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for
 Use `nc` (ou `telnet`) para consultar o servidor:
 
 ```bash
-nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para ./pw -p 8080 -p 8081 -p 9000)
+nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para pw -p 8080 -p 8081 -p 9000)
 nc 192.168.1.10 8080    # porta de teste -> saída: seu IP de saída visto pelo servidor
 ```
 

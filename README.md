@@ -13,7 +13,7 @@ A simple TCP server in C (POSIX sockets, `poll()`) that replies with the client'
 ## Build
 
 ```bash
-make                # builds ./pw
+make                # builds pw
 sudo make install   # optional: installs to /usr/local/bin/pw
 make clean          # removes build artifacts
 ```
@@ -23,8 +23,8 @@ make clean          # removes build artifacts
 Test ports must be given either with `-p` or via a `-c` config file (not both):
 
 ```bash
-./pw -p <ports> [-p <ports>...] [-l <list_port>]
-./pw -c <config_file> [-l <list_port>]
+pw -p <ports> [-p <ports>...] [-l <list_port>]
+pw -c <config_file> [-l <list_port>]
 ```
 
 Options:
@@ -35,11 +35,11 @@ Options:
 - `-h, --help`: show help
 
 ```bash
-./pw -p 8080 -p 8081 -p 9000
-./pw -p 8080,8081,9090
-./pw -p 8080-8090
-./pw -p 8080,9000-9010 -l 9999            # list port on 9999 instead of 65535
-./pw -c /etc/portwatch/portwatch.conf
+pw -p 8080 -p 8081 -p 9000
+pw -p 8080,8081,9090
+pw -p 8080-8090
+pw -p 8080,9000-9010 -l 9999            # list port on 9999 instead of 65535
+pw -c /etc/portwatch/portwatch.conf
 ```
 
 ### Configuration file
@@ -60,7 +60,7 @@ Blank lines and `#` comments are ignored. If `--list-port` is also given on the 
 Use `nc` (or `telnet`) to query the server:
 
 ```bash
-nc 192.168.1.10 65535   # list port -> outputs: 8080,8081,9000 (for ./pw -p 8080 -p 8081 -p 9000)
+nc 192.168.1.10 65535   # list port -> outputs: 8080,8081,9000 (for pw -p 8080 -p 8081 -p 9000)
 nc 192.168.1.10 8080    # test port -> outputs your outbound IP as seen by the server
 ```
 
