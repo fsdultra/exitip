@@ -1,6 +1,9 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -O2 -Iinclude
 
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+
 TARGET = pw
 SRCDIR = src
 OBJDIR = build
@@ -19,7 +22,14 @@ $(OBJDIR)/%.o: $(SRCDIR)/%.c | $(OBJDIR)
 $(OBJDIR):
 	mkdir -p $(OBJDIR)
 
+install: $(TARGET)
+	install -d $(DESTDIR)$(BINDIR)
+	install -m 0755 $(TARGET) $(DESTDIR)$(BINDIR)
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/$(TARGET)
+
 clean:
 	rm -rf $(OBJDIR) $(TARGET)
 
-.PHONY: all clean
+.PHONY: all clean install uninstall
