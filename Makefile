@@ -8,8 +8,8 @@ TARGET = pw
 SRCDIR = src
 OBJDIR = build
 
-SRCS = $(SRCDIR)/main.c $(SRCDIR)/server.c $(SRCDIR)/logger.c $(SRCDIR)/utils.c
-OBJS = $(OBJDIR)/main.o $(OBJDIR)/server.o $(OBJDIR)/logger.o $(OBJDIR)/utils.o
+SRCS = $(SRCDIR)/main.c $(SRCDIR)/server.c $(SRCDIR)/logger.c $(SRCDIR)/utils.c $(SRCDIR)/config.c
+OBJS = $(OBJDIR)/main.o $(OBJDIR)/server.o $(OBJDIR)/logger.o $(OBJDIR)/utils.o $(OBJDIR)/config.o
 
 all: $(TARGET)
 

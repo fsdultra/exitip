@@ -12,14 +12,17 @@ PortWatch/
 │   ├── main.c      # validates arguments and starts the server
 │   ├── server.c    # creates sockets, poll() loop, and client handling
 │   ├── logger.c    # timestamped logs
-│   └── utils.c     # port validation/parsing
+│   ├── utils.c     # port validation/parsing
+│   └── config.c    # loads ports from a configuration file
 ├── include/
 │   ├── server.h
 │   ├── logger.h
-│   └── utils.h
+│   ├── utils.h
+│   └── config.h
 ├── Makefile
 ├── LICENSE
-└── README.md
+├── README.md
+└── portwatch.conf.example
 ```
 
 ## Build
@@ -32,11 +35,25 @@ This produces the `./pw` binary.
 
 ## Usage
 
-Provide one or more ports:
+Provide one or more ports as arguments:
 
 ```bash
 ./pw 8080
 ./pw 8080 8081 9000
+```
+
+Or load ports from a configuration file:
+
+```bash
+./pw -c /etc/portwatch/portwatch.conf
+```
+
+Example `portwatch.conf` (one port per line):
+
+```ini
+8080
+8081
+9000
 ```
 
 Example output:
