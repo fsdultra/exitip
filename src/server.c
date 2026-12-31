@@ -1,11 +1,13 @@
 #include "server.h"
 
+#include "config.h"
 #include "logger.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +33,13 @@ typedef struct {
     unsigned int count;
     int used;
 } rate_entry_t;
+
+static volatile sig_atomic_t reload_requested;
+
+static void handle_sighup(int signal_number) {
+    (void)signal_number;
+    reload_requested = 1;
+}
 
 static int create_server_socket(struct in_addr bind_addr, int port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -285,46 +294,184 @@ static void handle_client(int client_fd, int is_list_port, const server_options_
     close_client(client_fd);
 }
 
-int server_run(const server_options_t *options) {
-    static char list_response[MAX_LIST_RESPONSE];
-    size_t list_response_len = build_list_response(list_response, options->ports, options->total_ports, options->json);
-
-    struct pollfd *sockets = calloc((size_t)options->total_ports + 1, sizeof(*sockets));
-    if (sockets == NULL) {
+static int build_socket_set(struct in_addr bind_addr, const int *ports, int total_ports,
+                            int list_port, struct pollfd *old_sockets, int old_count,
+                            const int *old_socket_ports, struct pollfd **out_sockets,
+                            int **out_socket_ports, int *out_count, int *out_list_index) {
+    int capacity = total_ports + 1;
+    struct pollfd *new_sockets = calloc((size_t)capacity, sizeof(*new_sockets));
+    int *new_socket_ports = calloc((size_t)capacity, sizeof(*new_socket_ports));
+    unsigned char *old_used = calloc((size_t)old_count, sizeof(*old_used));
+    unsigned char *new_created = calloc((size_t)capacity, sizeof(*new_created));
+    if (new_sockets == NULL || new_socket_ports == NULL || new_created == NULL ||
+        (old_count > 0 && old_used == NULL)) {
         log_perror("calloc");
+        free(new_sockets);
+        free(new_socket_ports);
+        free(old_used);
+        free(new_created);
         return -1;
     }
 
     int count = 0;
     int list_index = -1;
+    for (int pass = 0; pass < 2; pass++) {
+        int desired_count = pass == 0 ? total_ports : 1;
+        for (int item = 0; item < desired_count; item++) {
+            int port = pass == 0 ? ports[item] : list_port;
+            if (pass == 1 && list_index != -1) {
+                break;
+            }
+
+            int old_index = -1;
+            for (int i = 0; i < old_count; i++) {
+                if (!old_used[i] && old_socket_ports[i] == port) {
+                    old_index = i;
+                    break;
+                }
+            }
+
+            if (old_index >= 0) {
+                new_sockets[count].fd = old_sockets[old_index].fd;
+                old_used[old_index] = 1;
+            } else {
+                new_sockets[count].fd = create_server_socket(bind_addr, port);
+                if (new_sockets[count].fd < 0) {
+                    for (int i = 0; i < count; i++) {
+                        if (new_created[i]) {
+                            close(new_sockets[i].fd);
+                        }
+                    }
+                    free(new_sockets);
+                    free(new_socket_ports);
+                    free(old_used);
+                    free(new_created);
+                    return -1;
+                }
+                new_created[count] = 1;
+            }
+
+            new_sockets[count].events = POLLIN;
+            new_socket_ports[count] = port;
+            if (port == list_port) {
+                list_index = count;
+            }
+            count++;
+        }
+    }
+
+    for (int i = 0; i < old_count; i++) {
+        if (!old_used[i]) {
+            close(old_sockets[i].fd);
+        }
+    }
+
+    free(old_used);
+    free(new_created);
+    *out_sockets = new_sockets;
+    *out_socket_ports = new_socket_ports;
+    *out_count = count;
+    *out_list_index = list_index;
+    return 0;
+}
+
+int server_run(const server_options_t *options) {
+    static char list_response[MAX_LIST_RESPONSE];
+    port_list_t active_ports = {0};
+    active_ports.count = options->total_ports;
+    memcpy(active_ports.items, options->ports, (size_t)options->total_ports * sizeof(options->ports[0]));
+    for (int i = 0; i < active_ports.count; i++) {
+        active_ports.seen[active_ports.items[i]] = 1;
+    }
+
+    int active_list_port = options->list_port;
+    int active_rate_limit = options->rate_limit;
+    acl_list_t active_acl = options->acl != NULL ? *options->acl : (acl_list_t){0};
+    server_options_t runtime_options = *options;
+    runtime_options.ports = active_ports.items;
+    runtime_options.acl = &active_acl;
+    runtime_options.list_port = active_list_port;
+    runtime_options.rate_limit = active_rate_limit;
+
+    struct pollfd *sockets = NULL;
+    int *socket_ports = NULL;
+    int count = 0;
+    int list_index = -1;
+    if (build_socket_set(runtime_options.bind_addr, active_ports.items, active_ports.count,
+                         active_list_port, NULL, 0, NULL, &sockets, &socket_ports,
+                         &count, &list_index) != 0) {
+        return -1;
+    }
+
+    size_t list_response_len = build_list_response(list_response, active_ports.items,
+                                                    active_ports.count, options->json);
     rate_entry_t rate_entries[MAX_RATE_ENTRIES] = {0};
+    struct sigaction action;
+    struct sigaction old_action;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = handle_sighup;
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGHUP, &action, &old_action);
 
-    for (int i = 0; i < options->total_ports; i++) {
-        sockets[count].fd = create_server_socket(options->bind_addr, options->ports[i]);
-        if (sockets[count].fd < 0) {
-            goto fail;
-        }
-        sockets[count].events = POLLIN;
-        if (options->ports[i] == options->list_port) {
-            list_index = count;
-        }
-        count++;
-    }
-
-    if (list_index == -1) {
-        sockets[count].fd = create_server_socket(options->bind_addr, options->list_port);
-        if (sockets[count].fd < 0) {
-            goto fail;
-        }
-        sockets[count].events = POLLIN;
-        list_index = count;
-        count++;
-    }
-
-    log_server_start(options->ports, options->total_ports);
+    log_server_start(active_ports.items, active_ports.count);
 
     int result_code = 0;
     while (1) {
+        if (reload_requested) {
+            reload_requested = 0;
+            if (runtime_options.config_path == NULL) {
+                fprintf(stderr, "SIGHUP ignored: no configuration file was provided\n");
+            } else {
+                port_list_t new_ports = {0};
+                acl_list_t new_acl = {0};
+                int new_list_port = -1;
+                int new_rate_limit = 0;
+                if (load_ports_from_config(runtime_options.config_path, &new_ports,
+                                           &new_list_port, &new_rate_limit, &new_acl) != 0) {
+                    fprintf(stderr, "SIGHUP reload failed; keeping the current configuration\n");
+                } else if (new_list_port < 0) {
+                    new_list_port = DEFAULT_LIST_PORT;
+                    if (build_socket_set(runtime_options.bind_addr, new_ports.items,
+                                         new_ports.count, new_list_port, sockets, count,
+                                         socket_ports, &sockets, &socket_ports, &count,
+                                         &list_index) != 0) {
+                        fprintf(stderr, "SIGHUP reload failed while opening new ports; keeping the current configuration\n");
+                    } else {
+                        active_ports = new_ports;
+                        active_list_port = new_list_port;
+                        active_rate_limit = new_rate_limit;
+                        active_acl = new_acl;
+                        runtime_options.ports = active_ports.items;
+                        runtime_options.total_ports = active_ports.count;
+                        runtime_options.list_port = active_list_port;
+                        runtime_options.rate_limit = active_rate_limit;
+                        runtime_options.acl = &active_acl;
+                        list_response_len = build_list_response(list_response, active_ports.items,
+                                                                active_ports.count, options->json);
+                        log_server_start(active_ports.items, active_ports.count);
+                    }
+                } else if (build_socket_set(runtime_options.bind_addr, new_ports.items,
+                                            new_ports.count, new_list_port, sockets, count,
+                                            socket_ports, &sockets, &socket_ports, &count,
+                                            &list_index) != 0) {
+                    fprintf(stderr, "SIGHUP reload failed while opening new ports; keeping the current configuration\n");
+                } else {
+                    active_ports = new_ports;
+                    active_list_port = new_list_port;
+                    active_rate_limit = new_rate_limit;
+                    active_acl = new_acl;
+                    runtime_options.ports = active_ports.items;
+                    runtime_options.total_ports = active_ports.count;
+                    runtime_options.list_port = active_list_port;
+                    runtime_options.rate_limit = active_rate_limit;
+                    runtime_options.acl = &active_acl;
+                    list_response_len = build_list_response(list_response, active_ports.items,
+                                                            active_ports.count, options->json);
+                    log_server_start(active_ports.items, active_ports.count);
+                }
+            }
+        }
+
         int result = poll(sockets, (nfds_t)count, -1);
         if (result < 0) {
             if (errno == EINTR) {
@@ -348,26 +495,22 @@ int server_run(const server_options_t *options) {
                 continue;
             }
 
-            if (!client_is_allowed(&client.sin_addr, options->acl) ||
-                !rate_limit_allows(client.sin_addr.s_addr, options->rate_limit, rate_entries)) {
+            if (!client_is_allowed(&client.sin_addr, runtime_options.acl) ||
+                !rate_limit_allows(client.sin_addr.s_addr, runtime_options.rate_limit, rate_entries)) {
                 close_client(client_fd);
                 continue;
             }
 
-            handle_client(client_fd, i == list_index, options, list_response, list_response_len);
+            handle_client(client_fd, i == list_index, &runtime_options,
+                          list_response, list_response_len);
         }
     }
 
+    sigaction(SIGHUP, &old_action, NULL);
     for (int i = 0; i < count; i++) {
         close(sockets[i].fd);
     }
     free(sockets);
+    free(socket_ports);
     return result_code;
-
-fail:
-    for (int i = 0; i < count; i++) {
-        close(sockets[i].fd);
-    }
-    free(sockets);
-    return -1;
 }

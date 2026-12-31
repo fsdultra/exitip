@@ -16,12 +16,12 @@ A filosofia do ExitIP é ser uma ferramenta pequena, simples e confiável para *
 - [x] **Escolher IP/interface de escuta (`-b` / `--bind <ip>`)**
   - Implementado: `-b` / `--bind` aceita um endereço IPv4 (padrão `0.0.0.0`), permitindo restringir o serviço a uma interface ou WAN específica.
 
-- [ ] **Recarregar configuração sem reiniciar (`SIGHUP`)**
-  - Tratar `SIGHUP` relendo o arquivo passado em `-c` e ajustando portas e `list-port`.
-  - Permite `sudo systemctl reload exitip` sem derrubar o processo (sem `ExecReload=`, o systemd já envia `SIGHUP` ao processo principal por padrão).
+- [x] **Recarregar configuração sem reiniciar (`SIGHUP`)**
+  - Implementado: `SIGHUP` relê o arquivo passado em `-c` e atualiza portas, `list-port`, `rate-limit` e regras `allow` sem trocar o PID do processo.
+  - Permite `sudo systemctl reload exitip` sem derrubar o processo.
 
-- [ ] **Carregar configuração padrão quando rodar sem argumentos**
-  - Se executado sem `-p` e sem `-c`, tentar carregar `/etc/exitip/exitip.conf` (com erro claro se o arquivo não existir).
+- [x] **Carregar configuração padrão quando rodar sem argumentos**
+  - Implementado: sem `-p` e sem `-c`, carrega `/etc/exitip/exitip.conf` e exibe erro claro se o arquivo não existir.
   - Padroniza a instalação e simplifica o `ExecStart` da unit do systemd.
 
 ## 2. Médio prazo — protocolos, rede e segurança

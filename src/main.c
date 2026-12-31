@@ -10,7 +10,7 @@
 #include <stdlib.h>
 
 #ifndef EXITIP_VERSION
-#define EXITIP_VERSION "1.3.0"
+#define EXITIP_VERSION "1.4.0"
 #endif
 
 static void print_usage(FILE *out, const char *prog) {
@@ -122,6 +122,11 @@ int main(int argc, char *argv[]) {
     int list_port = DEFAULT_LIST_PORT;
     int rate_limit = 0;
     acl_list_t acl = {0};
+    static const char default_config_path[] = "/etc/exitip/exitip.conf";
+
+    if (config_path == NULL && ports.count == 0) {
+        config_path = default_config_path;
+    }
 
     if (config_path != NULL) {
         if (ports.count > 0) {
@@ -132,6 +137,10 @@ int main(int argc, char *argv[]) {
         int config_rate_limit = 0;
         if (load_ports_from_config(config_path, &ports, &config_list_port,
                                    &config_rate_limit, &acl) != 0) {
+            if (config_path == default_config_path) {
+                fprintf(stderr, "No ports were provided and default config is unavailable: %s\n",
+                        default_config_path);
+            }
             return EXIT_FAILURE;
         }
         if (config_list_port > 0) {
@@ -161,7 +170,8 @@ int main(int argc, char *argv[]) {
         .json = json_output,
         .quiet = quiet,
         .rate_limit = rate_limit,
-        .acl = &acl
+        .acl = &acl,
+        .config_path = config_path
     };
 
     return server_run(&options) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

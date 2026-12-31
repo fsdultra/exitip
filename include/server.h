@@ -17,6 +17,7 @@ typedef struct {
     int quiet;
     int rate_limit;
     const acl_list_t *acl;
+    const char *config_path;
 } server_options_t;
 
 int server_run(const server_options_t *options);

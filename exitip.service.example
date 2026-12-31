@@ -4,11 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-# Recommended: load test ports and list-port from a configuration file:
-ExecStart=/usr/local/bin/exitip -c /etc/exitip/exitip.conf
-
-# Alternatively, pass test ports directly (list port on 65535 by default):
-# ExecStart=/usr/local/bin/exitip -p 8080,8081,9000
+# Loads /etc/exitip/exitip.conf automatically. SIGHUP reloads it without
+# stopping the service (systemctl reload exitip).
+ExecStart=/usr/local/bin/exitip
+ExecReload=/bin/kill -HUP $MAINPID
 
 Restart=on-failure
 RestartSec=2

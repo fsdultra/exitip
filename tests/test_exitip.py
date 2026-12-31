@@ -4,6 +4,7 @@
 import json
 import os
 import random
+import signal
 import socket
 import subprocess
 import sys
@@ -437,6 +438,36 @@ class NetworkTests(unittest.TestCase):
             with ServerInstance("-c", path, "-b", "127.0.0.1", "-j"):
                 data, sport = raw_query(p2)
                 self.assertEqual(json.loads(data.decode()), {"ip": "127.0.0.1", "sport": sport, "dport": p2})
+
+    def test_sighup_reloads_config_without_restart(self):
+        p1, lp1, p2, lp2 = contiguous_ports(4)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "exitip.conf")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"{p1}\nlist-port {lp1}\n")
+
+            with ServerInstance("-c", path) as server:
+                original_pid = server.proc.pid
+                self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(f"{p2}\nlist-port {lp2}\n")
+                os.kill(original_pid, signal.SIGHUP)
+
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    try:
+                        if raw_query(p2)[0] == b"127.0.0.1\n":
+                            break
+                    except OSError:
+                        time.sleep(0.05)
+                else:
+                    self.fail("server did not accept the reloaded test port")
+
+                self.assertEqual(server.proc.pid, original_pid)
+                self.assertEqual(raw_query(lp2)[0], f"{p2}\n".encode())
+                with self.assertRaises(OSError):
+                    socket.create_connection(("127.0.0.1", p1), timeout=0.5).close()
 
 
 if __name__ == "__main__":

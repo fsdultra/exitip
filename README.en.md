@@ -110,7 +110,7 @@ In addition, GitHub Actions (`.github/workflows/ci.yml`) builds with `-Werror` a
 
 ## Running as a Service (systemd)
 
-`exitip.service.example` runs `exitip -c /etc/exitip/exitip.conf` by default. `exitip.conf.example` is provided as a starting config:
+Without `-p` or `-c`, ExitIP automatically loads `/etc/exitip/exitip.conf`. `exitip.service.example` uses this behavior. `exitip.conf.example` is provided as a starting config:
 
 ```bash
 # 1. Install binary
@@ -123,7 +123,7 @@ sudo cp exitip.service.example /etc/systemd/system/exitip.service
 sudo mkdir -p /etc/exitip
 sudo cp exitip.conf.example /etc/exitip/exitip.conf
 
-# 4. Edit ports in the config file (or edit ExecStart in the unit to use -p instead of -c)
+# 4. Edit ports in the config file
 sudoedit /etc/exitip/exitip.conf
 
 # 5. Enable and start
@@ -135,7 +135,9 @@ sudo systemctl status exitip
 sudo journalctl -u exitip -f
 ```
 
-After editing the config or unit file, run `sudo systemctl restart exitip` (and `sudo systemctl daemon-reload` if the unit changed). To use extra options such as `-b`, `-s`, `-j`, `-q`, or `-r` (reduces log volume and connection load on exposed servers) with the service, add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
+After editing the config, apply it without interrupting the service with `sudo systemctl reload exitip`. If the unit changed, run `sudo systemctl daemon-reload`. To use extra options such as `-b`, `-s`, `-j`, `-q`, or `-r` (reduces log volume and connection load on exposed servers), add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
+
+The `SIGHUP` reload reopens ports and updates `list-port`, `rate-limit`, and `allow` rules. If the new file is invalid or a new port cannot be opened, the current configuration remains active.
 
 ## TODO / Roadmap
 
