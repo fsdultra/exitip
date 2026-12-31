@@ -20,23 +20,26 @@ make clean          # remove arquivos de compilação
 
 ## Uso
 
+As portas de teste devem ser passadas com `-p` ou por um arquivo `-c` (não os dois):
+
 ```bash
-./pw [options] <ports...>
+./pw -p <ports> [-p <ports>...] [-l <list_port>]
+./pw -c <config_file> [-l <list_port>]
 ```
 
 Opções:
 
-- `-c, --config <file>`: carrega portas (e `list-port` opcional) de um arquivo de configuração
-- `-l, --list-port <port>`: porta que lista as portas de teste configuradas (padrão: `65535`)
+- `-p, --port <ports>`: portas de teste — única, separadas por vírgula ou intervalo (repetível; duplicatas ignoradas)
+- `-c, --config <file>`: carrega portas de teste (e `list-port` opcional) de um arquivo de configuração
+- `-l, --list-port <port>`: porta que lista as portas de teste configuradas (padrão: `65535`, sobrescreve o config)
 - `-h, --help`: exibe a ajuda
 
-As portas de teste aceitam portas únicas, listas separadas por vírgula e intervalos. Duplicatas são ignoradas.
-
 ```bash
-./pw 8080 8081 9000
-./pw 8080,8081,9090
-./pw 8080-8090
-./pw 8080,9000-9010 10000 -l 9999   # porta de listagem em 9999 em vez de 65535
+./pw -p 8080 -p 8081 -p 9000
+./pw -p 8080,8081,9090
+./pw -p 8080-8090
+./pw -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
+./pw -c /etc/portwatch/portwatch.conf
 ```
 
 ### Arquivo de configuração
@@ -46,19 +49,18 @@ As portas de teste aceitam portas únicas, listas separadas por vírgula e inter
 8080,8081
 9000-9005
 
-# Porta de listagem opcional (padrão: 65535)
+# Porta de listagem opcional (porta única, padrão: 65535)
 list-port 9999
 ```
 
-- Linhas em branco e comentários `#` são ignorados. `list-port=9999` e `--list-port 9999` também funcionam.
-- `list-port` deve ser uma única porta. `--list-port` na linha de comando tem prioridade sobre o arquivo.
+Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for passado na linha de comando, ele tem prioridade sobre o `list-port` do arquivo.
 
 ### Consultando a partir do cliente
 
 Use `nc` (ou `telnet`) para consultar o servidor:
 
 ```bash
-nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para ./pw 8080 8081 9000)
+nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para ./pw -p 8080 -p 8081 -p 9000)
 nc 192.168.1.10 8080    # porta de teste -> saída: seu IP de saída visto pelo servidor
 ```
 
@@ -66,7 +68,7 @@ Observação: se a porta de listagem for igual a uma porta de teste, conectar ne
 
 ## Executar como serviço (systemd)
 
-Os arquivos `portwatch.service.example` e `portwatch.conf.example` são fornecidos como base:
+`portwatch.service.example` executa `pw -c /etc/portwatch/portwatch.conf` por padrão. `portwatch.conf.example` serve como configuração inicial:
 
 ```bash
 # 1. Instalar o binário
@@ -75,12 +77,12 @@ sudo make install
 # 2. Instalar a unit do systemd
 sudo cp portwatch.service.example /etc/systemd/system/portwatch.service
 
-# 3. (Opcional) Instalar o arquivo de configuração (necessário se ExecStart usar -c)
+# 3. Instalar o arquivo de configuração
 sudo mkdir -p /etc/portwatch
 sudo cp portwatch.conf.example /etc/portwatch/portwatch.conf
 
-# 4. Revisar as portas e o ExecStart na unit
-sudoedit /etc/systemd/system/portwatch.service
+# 4. Editar as portas no config (ou editar o ExecStart na unit para usar -p em vez de -c)
+sudoedit /etc/portwatch/portwatch.conf
 
 # 5. Habilitar e iniciar
 sudo systemctl daemon-reload
@@ -91,7 +93,7 @@ sudo systemctl status portwatch
 sudo journalctl -u portwatch -f
 ```
 
-Após alterar o config ou a unit, execute `sudo systemctl restart portwatch` (e `sudo systemctl daemon-reload` se mudou a unit).
+Após editar o config ou a unit, execute `sudo systemctl restart portwatch` (e `sudo systemctl daemon-reload` se a unit mudou).
 
 ## TODO
 

@@ -4,11 +4,11 @@ After=network.target
 
 [Service]
 Type=simple
-# Test ports given as arguments (port list available on port 65535 by default):
-ExecStart=/usr/local/bin/pw 8080 8081 9000
+# Recommended: load test ports and list-port from a configuration file:
+ExecStart=/usr/local/bin/pw -c /etc/portwatch/portwatch.conf
 
-# Alternatively, load test ports from a configuration file (and optionally set --list-port):
-# ExecStart=/usr/local/bin/pw -c /etc/portwatch/portwatch.conf
+# Alternatively, pass test ports directly (list port on 65535 by default):
+# ExecStart=/usr/local/bin/pw -p 8080,8081,9000
 
 Restart=on-failure
 RestartSec=2
