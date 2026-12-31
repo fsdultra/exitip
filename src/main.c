@@ -67,6 +67,7 @@ int main(int argc, char *argv[]) {
     int total_ports = 0;
     int capacity = 0;
     int list_port = DEFAULT_LIST_PORT;
+    int list_port_cli_set = 0;
     int opt;
 
     while ((opt = getopt_long(argc, argv, "c:l:h", long_options, NULL)) != -1) {
@@ -74,7 +75,8 @@ int main(int argc, char *argv[]) {
         case 'c': {
             int *config_ports = NULL;
             int config_count = 0;
-            if (load_ports_from_config(optarg, &config_ports, &config_count) != 0) {
+            int config_list_port = -1;
+            if (load_ports_from_config(optarg, &config_ports, &config_count, &config_list_port) != 0) {
                 free(ports);
                 return EXIT_FAILURE;
             }
@@ -84,6 +86,9 @@ int main(int argc, char *argv[]) {
                 return EXIT_FAILURE;
             }
             free(config_ports);
+            if (config_list_port > 0 && !list_port_cli_set) {
+                list_port = config_list_port;
+            }
             break;
         }
         case 'l':
@@ -92,6 +97,7 @@ int main(int argc, char *argv[]) {
                 free(ports);
                 return EXIT_FAILURE;
             }
+            list_port_cli_set = 1;
             break;
         case 'h':
             print_usage(stdout, argv[0]);

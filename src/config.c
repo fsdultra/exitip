@@ -26,8 +26,32 @@ static char *trim(char *str) {
     return str;
 }
 
-int load_ports_from_config(const char *path, int **out_ports, int *out_count) {
-    if (path == NULL || out_ports == NULL || out_count == NULL) {
+static int is_list_port_directive(const char *line, const char **value_out) {
+    const char *p = line;
+
+    if (p[0] == '-' && p[1] == '-') {
+        p += 2;
+    }
+
+    if (strncmp(p, "list-port", 9) != 0) {
+        return 0;
+    }
+
+    const char *rest = p + 9;
+    if (*rest != '\0' && !isspace((unsigned char)*rest) && *rest != '=') {
+        return 0;
+    }
+
+    while (*rest != '\0' && (isspace((unsigned char)*rest) || *rest == '=')) {
+        rest++;
+    }
+
+    *value_out = rest;
+    return 1;
+}
+
+int load_ports_from_config(const char *path, int **out_ports, int *out_count, int *out_list_port) {
+    if (path == NULL || out_ports == NULL || out_count == NULL || out_list_port == NULL) {
         return -1;
     }
 
@@ -40,6 +64,7 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count) {
     int *ports = NULL;
     int count = 0;
     int capacity = 0;
+    int list_port = -1;
     char line[256];
     int line_no = 0;
 
@@ -56,6 +81,19 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count) {
 
         char *p = trim(line);
         if (*p == '\0' || *p == '#') {
+            continue;
+        }
+
+        const char *value = NULL;
+        if (is_list_port_directive(p, &value)) {
+            int lp = 0;
+            if (parse_port_arg(value, &lp) != 0) {
+                fprintf(stderr, "%s:%d: invalid list-port: %s\n", path, line_no, value);
+                free(ports);
+                fclose(f);
+                return -1;
+            }
+            list_port = lp;
             continue;
         }
 
@@ -100,5 +138,6 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count) {
 
     *out_ports = ports;
     *out_count = count;
+    *out_list_port = list_port;
     return 0;
 }

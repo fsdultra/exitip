@@ -33,7 +33,8 @@ PortWatch/
 ├── Makefile
 ├── LICENSE
 ├── README.md
-└── portwatch.conf.example
+├── portwatch.conf.example
+└── portwatch.service.example
 ```
 
 ## Build
@@ -66,10 +67,10 @@ Examples:
 # Listen on test ports 8080/8081/9000 (port list on 65535)
 pw 8080 8081 9000
 
-# Load test ports from config (port list on 65535)
+# Load test ports from config (port list on 65535, or list-port from config)
 pw -c /etc/portwatch/portwatch.conf
 
-# Use a custom port (9999) for listing ports
+# Use a custom port (9999) for listing ports (overrides config)
 pw -l 9999 8080 8081
 pw --list-port 9999 8080 8081
 ```
@@ -95,13 +96,20 @@ nc 192.168.1.10 8080
 
 > Note: the list port (default **65535**) returns the list of test ports instead of the client IP.
 
-Example `portwatch.conf` (one port per line):
+Example `portwatch.conf` (one test port per line, plus optional `list-port`):
 
 ```ini
+# Test ports (one per line)
 8080
 8081
 9000
+
+# Optional port for listing the test ports (default: 65535)
+list-port 9999
 ```
+
+- `list-port` can also be written as `list-port=9999` or `--list-port 9999`.
+- When set in the config file, `--list-port` on the command line takes precedence.
 
 Example output:
 
@@ -119,6 +127,58 @@ nc 127.0.0.1 8080
 ```
 
 The server logs the connection and sends back the client's IP address.
+
+## Running as a Service (systemd)
+
+An example unit file is provided in `portwatch.service.example`. Follow these steps to install and run it as a service:
+
+**1. Build and install the binary to `/usr/local/bin/pw`:**
+
+```bash
+make
+sudo make install
+```
+
+**2. Copy the example unit file to `/etc/systemd/system/portwatch.service`:**
+
+```bash
+sudo cp portwatch.service.example /etc/systemd/system/portwatch.service
+```
+
+**3. (Optional) If using the config file in `ExecStart`, create `/etc/portwatch/portwatch.conf`:**
+
+```bash
+sudo mkdir -p /etc/portwatch
+sudo cp portwatch.conf.example /etc/portwatch/portwatch.conf
+```
+
+**4. Edit `/etc/systemd/system/portwatch.service` to adjust ports and `ExecStart` if needed:**
+
+```bash
+sudoedit /etc/systemd/system/portwatch.service
+```
+
+**5. Reload systemd, enable the service on boot and start it now:**
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now portwatch
+```
+
+**6. Check status and view logs:**
+
+```bash
+sudo systemctl status portwatch
+sudo journalctl -u portwatch -f
+```
+
+**Useful commands:**
+
+```bash
+sudo systemctl restart portwatch        # restart (e.g., after changing config)
+sudo systemctl stop portwatch           # stop now
+sudo systemctl disable --now portwatch  # stop and disable on boot
+```
 
 ## Clean Up
 
