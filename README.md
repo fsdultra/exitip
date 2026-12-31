@@ -1,8 +1,19 @@
 # PortWatch
 
+English | [Português (Brasil)](README.pt-BR.md)
+
 A simple TCP server in C (POSIX sockets) that listens on one or more ports, accepts connections, and replies with the client's IP address.
 
 This version uses `poll()` to monitor multiple listening sockets in a single process.
+
+## Use Cases
+
+PortWatch is useful when you need to confirm how a remote service sees your connection:
+
+- **Discover your outbound IP address**: find the public/egress IP used by a client behind NAT or a firewall.
+- **Check per-port or per-service routing**: when different ports or destinations may exit through different links (for example, multi-WAN or policy routing), connect to each listening port to see which source IP is used.
+- **Validate firewall/NAT behavior**: confirm whether a specific TCP port is reachable from a client network and which source IP reaches the server.
+- **Collect the source IP for allowlisting**: quickly determine the IP address that must be permitted on a remote service or firewall rule.
 
 ## Project Structure
 
@@ -83,6 +94,11 @@ The server logs the connection and sends back the client's IP address.
 ```bash
 make clean
 ```
+
+## TODO
+
+- [ ] Add IPv6 support (dual-stack listening and client address reporting)
+- [ ] Add UDP support (report source IP/port over UDP)
 
 ## License
 
