@@ -50,8 +50,8 @@ static int is_list_port_directive(const char *line, const char **value_out) {
     return 1;
 }
 
-int load_ports_from_config(const char *path, int **out_ports, int *out_count, int *out_list_port) {
-    if (path == NULL || out_ports == NULL || out_count == NULL || out_list_port == NULL) {
+int load_ports_from_config(const char *path, port_list_t *list, int *out_list_port) {
+    if (path == NULL || list == NULL || out_list_port == NULL) {
         return -1;
     }
 
@@ -61,12 +61,10 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count, in
         return -1;
     }
 
-    int *ports = NULL;
-    int count = 0;
-    int capacity = 0;
     int list_port = -1;
     char line[256];
     int line_no = 0;
+    int status = 0;
 
     while (fgets(line, sizeof(line), f) != NULL) {
         line_no++;
@@ -74,9 +72,8 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count, in
         size_t len = strlen(line);
         if (len > 0 && line[len - 1] != '\n' && !feof(f)) {
             fprintf(stderr, "%s:%d: line too long\n", path, line_no);
-            free(ports);
-            fclose(f);
-            return -1;
+            status = -1;
+            break;
         }
 
         char *p = trim(line);
@@ -89,55 +86,36 @@ int load_ports_from_config(const char *path, int **out_ports, int *out_count, in
             int lp = 0;
             if (parse_port_arg(value, &lp) != 0) {
                 fprintf(stderr, "%s:%d: invalid list-port: %s\n", path, line_no, value);
-                free(ports);
-                fclose(f);
-                return -1;
+                status = -1;
+                break;
             }
             list_port = lp;
             continue;
         }
 
-        int port = 0;
-        if (parse_port_arg(p, &port) != 0) {
-            fprintf(stderr, "%s:%d: invalid port: %s\n", path, line_no, p);
-            free(ports);
-            fclose(f);
-            return -1;
+        if (parse_ports_spec(p, list) != 0) {
+            fprintf(stderr, "%s:%d: invalid port specification: %s\n", path, line_no, p);
+            status = -1;
+            break;
         }
-
-        if (count == capacity) {
-            int new_capacity = capacity == 0 ? 4 : capacity * 2;
-            int *new_ports = realloc(ports, (size_t)new_capacity * sizeof(int));
-            if (new_ports == NULL) {
-                log_perror("realloc");
-                free(ports);
-                fclose(f);
-                return -1;
-            }
-            ports = new_ports;
-            capacity = new_capacity;
-        }
-
-        ports[count++] = port;
     }
 
-    if (ferror(f)) {
+    if (status == 0 && ferror(f)) {
         log_perror(path);
-        free(ports);
-        fclose(f);
-        return -1;
+        status = -1;
     }
 
     fclose(f);
 
-    if (count == 0) {
-        fprintf(stderr, "%s: no ports configured\n", path);
-        free(ports);
+    if (status != 0) {
         return -1;
     }
 
-    *out_ports = ports;
-    *out_count = count;
+    if (list->count == 0) {
+        fprintf(stderr, "%s: no ports configured\n", path);
+        return -1;
+    }
+
     *out_list_port = list_port;
     return 0;
 }

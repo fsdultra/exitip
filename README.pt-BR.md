@@ -2,196 +2,102 @@
 
 [English](README.md) | Português (Brasil)
 
-Um servidor TCP simples em C (sockets POSIX) que escuta em uma ou mais portas, aceita conexões e responde com o endereço IP do cliente.
-
-Esta versão usa `poll()` para monitorar múltiplos sockets de escuta em um único processo.
+Um servidor TCP simples em C (sockets POSIX, `poll()`) que responde com o endereço IP do cliente. Escuta em várias portas de teste ao mesmo tempo e também em uma porta de listagem que devolve as portas de teste disponíveis.
 
 ## Casos de uso
 
-O PortWatch é útil quando você precisa confirmar como um serviço remoto enxerga a sua conexão:
+- Descobrir o IP de saída (egress) de um cliente atrás de NAT ou firewall.
+- Verificar qual IP é usado quando o roteamento muda conforme a porta de destino (multi-WAN, policy routing).
+- Testar se uma porta TCP está acessível e coletar IPs de origem para allowlists de firewall.
 
-- **Descobrir seu IP de saída**: identificar o IP público/de saída usado por um cliente atrás de NAT ou firewall.
-- **Verificar roteamento por porta ou por serviço**: quando portas ou destinos diferentes podem sair por links diferentes (por exemplo, multi-WAN ou policy routing), conecte-se em cada porta escutada para ver qual IP de origem é usado.
-- **Validar comportamento de firewall/NAT**: confirmar se uma porta TCP específica é acessível a partir da rede do cliente e qual IP de origem chega ao servidor.
-- **Coletar o IP de origem para allowlist**: descobrir rapidamente qual endereço IP precisa ser liberado em um serviço remoto ou regra de firewall.
-
-## Estrutura do projeto
-
-```text
-PortWatch/
-├── src/
-│   ├── main.c      # parsing de argumentos e ponto de entrada do programa
-│   ├── server.c    # cria sockets, loop com poll() e tratamento de clientes
-│   ├── logger.c    # logs com timestamp
-│   ├── utils.c     # validação/conversão de portas
-│   └── config.c    # carrega portas a partir de um arquivo de configuração
-├── include/
-│   ├── server.h
-│   ├── logger.h
-│   ├── utils.h
-│   └── config.h
-├── Makefile
-├── LICENSE
-├── README.md
-├── README.pt-BR.md
-├── portwatch.conf.example
-└── portwatch.service.example
-```
-
-## Build
+## Compilação
 
 ```bash
-make
+make                # gera ./pw
+sudo make install   # opcional: instala em /usr/local/bin/pw
+make clean          # remove arquivos de compilação
 ```
-
-Isso gera o binário `pw`.
 
 ## Uso
 
-Inicie o servidor informando uma ou mais portas de teste:
-
 ```bash
-pw [options] <port1> [port2] [port3]...
+./pw [options] <ports...>
 ```
-
-Além das portas de teste, o servidor também escuta em uma porta para listar as portas configuradas: **65535** por padrão, ou outra porta informada com `--list-port`.
 
 Opções:
 
-- `-c, --config <file>`: carrega portas a partir de um arquivo de configuração
-- `-l, --list-port <port>`: porta para listar as portas configuradas (padrão: 65535)
+- `-c, --config <file>`: carrega portas (e `list-port` opcional) de um arquivo de configuração
+- `-l, --list-port <port>`: porta que lista as portas de teste configuradas (padrão: `65535`)
 - `-h, --help`: exibe a ajuda
 
-Exemplos:
+As portas de teste aceitam portas únicas, listas separadas por vírgula e intervalos. Duplicatas são ignoradas.
 
 ```bash
-# Escuta nas portas de teste 8080/8081/9000 (lista de portas na 65535)
-pw 8080 8081 9000
-
-# Carrega as portas de teste do arquivo de configuração (lista na 65535 ou list-port do config)
-pw -c /etc/portwatch/portwatch.conf
-
-# Usa uma porta customizada (9999) para listar as portas (tem prioridade sobre o config)
-pw -l 9999 8080 8081
-pw --list-port 9999 8080 8081
+./pw 8080 8081 9000
+./pw 8080,8081,9090
+./pw 8080-8090
+./pw 8080,9000-9010 10000 -l 9999   # porta de listagem em 9999 em vez de 65535
 ```
 
-### Listar as portas disponíveis pelo cliente
-
-Para saber quais portas o servidor oferece, conecte-se na porta de listagem usando `nc` (ou `telnet`):
-
-```bash
-nc 192.168.1.10 65535        # porta de listagem padrão
-# saída: 8080,8081,9000
-
-# Se iniciado com --list-port 9999:
-nc 192.168.1.10 9999
-# saída: 8080,8081
-```
-
-Para saber seu IP de saída em um serviço, conecte-se em uma dessas portas de teste:
-
-```bash
-nc 192.168.1.10 8080
-```
-
-> Observação: a porta de listagem (padrão **65535**) devolve a lista de portas de teste em vez do IP do cliente.
-
-Exemplo de `portwatch.conf` (uma porta de teste por linha, mais `list-port` opcional):
+### Arquivo de configuração
 
 ```ini
-# Portas de teste (uma por linha)
-8080
-8081
-9000
+# Portas de teste: única, separadas por vírgula ou intervalos (uma entrada por linha)
+8080,8081
+9000-9005
 
-# Porta opcional para listar as portas de teste (padrão: 65535)
+# Porta de listagem opcional (padrão: 65535)
 list-port 9999
 ```
 
-- `list-port` também pode ser escrito como `list-port=9999` ou `--list-port 9999`.
-- Se informado também na linha de comando, `--list-port` tem prioridade sobre o arquivo.
+- Linhas em branco e comentários `#` são ignorados. `list-port=9999` e `--list-port 9999` também funcionam.
+- `list-port` deve ser uma única porta. `--list-port` na linha de comando tem prioridade sobre o arquivo.
 
-Exemplo de saída:
+### Consultando a partir do cliente
 
-```text
-[2026-12-30 22:10:00] server listening ports=8080,8081
-[2026-12-30 22:10:05] tcp src=127.0.0.1 sport=54321 dport=8080
-```
-
-## Teste rápido
-
-Em outro terminal, execute:
+Use `nc` (ou `telnet`) para consultar o servidor:
 
 ```bash
-nc 127.0.0.1 8080
+nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para ./pw 8080 8081 9000)
+nc 192.168.1.10 8080    # porta de teste -> saída: seu IP de saída visto pelo servidor
 ```
 
-O servidor registra a conexão e envia de volta o endereço IP do cliente.
+Observação: se a porta de listagem for igual a uma porta de teste, conectar nela devolve a lista de portas em vez do IP do cliente.
 
 ## Executar como serviço (systemd)
 
-Um arquivo de exemplo está disponível em `portwatch.service.example`. Siga estes passos para instalar e executar como serviço:
-
-**1. Compile e instale o binário em `/usr/local/bin/pw`:**
+Os arquivos `portwatch.service.example` e `portwatch.conf.example` são fornecidos como base:
 
 ```bash
-make
+# 1. Instalar o binário
 sudo make install
-```
 
-**2. Copie o arquivo de exemplo da unit para `/etc/systemd/system/portwatch.service`:**
-
-```bash
+# 2. Instalar a unit do systemd
 sudo cp portwatch.service.example /etc/systemd/system/portwatch.service
-```
 
-**3. (Opcional) Se usar o arquivo de configuração no `ExecStart`, crie `/etc/portwatch/portwatch.conf`:**
-
-```bash
+# 3. (Opcional) Instalar o arquivo de configuração (necessário se ExecStart usar -c)
 sudo mkdir -p /etc/portwatch
 sudo cp portwatch.conf.example /etc/portwatch/portwatch.conf
-```
 
-**4. Edite `/etc/systemd/system/portwatch.service` para ajustar as portas e o `ExecStart` se necessário:**
-
-```bash
+# 4. Revisar as portas e o ExecStart na unit
 sudoedit /etc/systemd/system/portwatch.service
-```
 
-**5. Recarregue o systemd, habilite o serviço no boot e inicie-o agora:**
-
-```bash
+# 5. Habilitar e iniciar
 sudo systemctl daemon-reload
 sudo systemctl enable --now portwatch
-```
 
-**6. Verifique o status e veja os logs:**
-
-```bash
+# 6. Verificar status e logs
 sudo systemctl status portwatch
 sudo journalctl -u portwatch -f
 ```
 
-**Comandos úteis:**
-
-```bash
-sudo systemctl restart portwatch        # reiniciar (ex.: após mudar o config)
-sudo systemctl stop portwatch           # parar agora
-sudo systemctl disable --now portwatch  # parar e desativar no boot
-```
-
-## Limpeza
-
-```bash
-make clean
-```
+Após alterar o config ou a unit, execute `sudo systemctl restart portwatch` (e `sudo systemctl daemon-reload` se mudou a unit).
 
 ## TODO
 
-- [ ] Adicionar suporte a IPv6 (escuta dual-stack e reporte do endereço do cliente)
-- [ ] Adicionar suporte a UDP (reportar IP/porta de origem via UDP)
+- [ ] Suporte a IPv6
+- [ ] Suporte a UDP
 
 ## Licença
 
-Este projeto está licenciado sob a licença MIT — consulte o arquivo [LICENSE](LICENSE).
+MIT — consulte [LICENSE](LICENSE).

@@ -1,10 +1,11 @@
 # PortWatch configuration
-# One test port per line. Blank lines and lines starting with # are ignored.
+# Test ports: one per line, or comma-separated lists and ranges (e.g. 8080,8081 or 8080-8090).
+# Blank lines and lines starting with # are ignored.
 
-8080
-8081
+8080,8081
+9000-9005
 
 # Optional: port used to list the configured test ports (default: 65535).
 # Can be written as "list-port 9999", "list-port=9999" or "--list-port 9999".
 # The CLI option --list-port overrides this setting.
-list-port 9999
+# list-port 9999

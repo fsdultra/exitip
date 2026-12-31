@@ -2,195 +2,102 @@
 
 English | [Português (Brasil)](README.pt-BR.md)
 
-A simple TCP server in C (POSIX sockets) that listens on one or more ports, accepts connections, and replies with the client's IP address.
-
-This version uses `poll()` to monitor multiple listening sockets in a single process.
+A simple TCP server in C (POSIX sockets, `poll()`) that replies with the client's IP address. It listens on multiple test ports at once and also on a list port that returns the available test ports.
 
 ## Use Cases
 
-PortWatch is useful when you need to confirm how a remote service sees your connection:
-
-- **Discover your outbound IP address**: find the public/egress IP used by a client behind NAT or a firewall.
-- **Check per-port or per-service routing**: when different ports or destinations may exit through different links (for example, multi-WAN or policy routing), connect to each listening port to see which source IP is used.
-- **Validate firewall/NAT behavior**: confirm whether a specific TCP port is reachable from a client network and which source IP reaches the server.
-- **Collect the source IP for allowlisting**: quickly determine the IP address that must be permitted on a remote service or firewall rule.
-
-## Project Structure
-
-```text
-PortWatch/
-├── src/
-│   ├── main.c      # argument parsing and program entry point
-│   ├── server.c    # creates sockets, poll() loop, and client handling
-│   ├── logger.c    # timestamped logs
-│   ├── utils.c     # port validation/parsing
-│   └── config.c    # loads ports from a configuration file
-├── include/
-│   ├── server.h
-│   ├── logger.h
-│   ├── utils.h
-│   └── config.h
-├── Makefile
-├── LICENSE
-├── README.md
-├── portwatch.conf.example
-└── portwatch.service.example
-```
+- Find the outbound/egress IP of a client behind NAT or firewall.
+- Check which IP is used when routing differs per destination port (multi-WAN, policy routing).
+- Test whether a TCP port is reachable and collect source IPs for firewall allowlists.
 
 ## Build
 
 ```bash
-make
+make                # builds ./pw
+sudo make install   # optional: installs to /usr/local/bin/pw
+make clean          # removes build artifacts
 ```
-
-This produces the `pw` binary.
 
 ## Usage
 
-Start the server with one or more test ports:
-
 ```bash
-pw [options] <port1> [port2] [port3]...
+./pw [options] <ports...>
 ```
-
-Besides the test ports, the server also listens on a port for listing the configured ports: **65535** by default, or another port specified with `--list-port`.
 
 Options:
 
-- `-c, --config <file>`: load ports from a configuration file
-- `-l, --list-port <port>`: port for listing configured ports (default: 65535)
+- `-c, --config <file>`: load ports (and optional `list-port`) from a config file
+- `-l, --list-port <port>`: port that lists configured test ports (default: `65535`)
 - `-h, --help`: show help
 
-Examples:
+Test ports accept single ports, comma-separated lists, and ranges. Duplicates are ignored.
 
 ```bash
-# Listen on test ports 8080/8081/9000 (port list on 65535)
-pw 8080 8081 9000
-
-# Load test ports from config (port list on 65535, or list-port from config)
-pw -c /etc/portwatch/portwatch.conf
-
-# Use a custom port (9999) for listing ports (overrides config)
-pw -l 9999 8080 8081
-pw --list-port 9999 8080 8081
+./pw 8080 8081 9000
+./pw 8080,8081,9090
+./pw 8080-8090
+./pw 8080,9000-9010 10000 -l 9999   # list port on 9999 instead of 65535
 ```
 
-### Listing available ports from the client
-
-To find out which ports the server offers, connect to the list port with `nc` (or `telnet`):
-
-```bash
-nc 192.168.1.10 65535        # default list port
-# output: 8080,8081,9000
-
-# If started with --list-port 9999:
-nc 192.168.1.10 9999
-# output: 8080,8081
-```
-
-To get your outbound IP for a service, connect to one of those test ports:
-
-```bash
-nc 192.168.1.10 8080
-```
-
-> Note: the list port (default **65535**) returns the list of test ports instead of the client IP.
-
-Example `portwatch.conf` (one test port per line, plus optional `list-port`):
+### Configuration file
 
 ```ini
-# Test ports (one per line)
-8080
-8081
-9000
+# Test ports: single, comma-separated, or ranges (one entry per line)
+8080,8081
+9000-9005
 
-# Optional port for listing the test ports (default: 65535)
+# Optional list port (default: 65535)
 list-port 9999
 ```
 
-- `list-port` can also be written as `list-port=9999` or `--list-port 9999`.
-- When set in the config file, `--list-port` on the command line takes precedence.
+- Blank lines and `#` comments are ignored. `list-port=9999` and `--list-port 9999` also work.
+- `list-port` must be a single port. CLI `--list-port` overrides the config file.
 
-Example output:
+### Querying from a client
 
-```text
-[2026-12-30 22:10:00] server listening ports=8080,8081
-[2026-12-30 22:10:05] tcp src=127.0.0.1 sport=54321 dport=8080
-```
-
-## Quick Test
-
-In another terminal, run:
+Use `nc` (or `telnet`) to query the server:
 
 ```bash
-nc 127.0.0.1 8080
+nc 192.168.1.10 65535   # list port -> outputs: 8080,8081,9000 (for ./pw 8080 8081 9000)
+nc 192.168.1.10 8080    # test port -> outputs your outbound IP as seen by the server
 ```
 
-The server logs the connection and sends back the client's IP address.
+Note: if `list-port` matches one of the test ports, connecting to it returns the port list instead of the client IP.
 
 ## Running as a Service (systemd)
 
-An example unit file is provided in `portwatch.service.example`. Follow these steps to install and run it as a service:
-
-**1. Build and install the binary to `/usr/local/bin/pw`:**
+`portwatch.service.example` and `portwatch.conf.example` are provided as starting points:
 
 ```bash
-make
+# 1. Install binary
 sudo make install
-```
 
-**2. Copy the example unit file to `/etc/systemd/system/portwatch.service`:**
-
-```bash
+# 2. Install systemd unit
 sudo cp portwatch.service.example /etc/systemd/system/portwatch.service
-```
 
-**3. (Optional) If using the config file in `ExecStart`, create `/etc/portwatch/portwatch.conf`:**
-
-```bash
+# 3. (Optional) Install config file (needed if ExecStart uses -c)
 sudo mkdir -p /etc/portwatch
 sudo cp portwatch.conf.example /etc/portwatch/portwatch.conf
-```
 
-**4. Edit `/etc/systemd/system/portwatch.service` to adjust ports and `ExecStart` if needed:**
-
-```bash
+# 4. Review ports and ExecStart in the unit file
 sudoedit /etc/systemd/system/portwatch.service
-```
 
-**5. Reload systemd, enable the service on boot and start it now:**
-
-```bash
+# 5. Enable and start
 sudo systemctl daemon-reload
 sudo systemctl enable --now portwatch
-```
 
-**6. Check status and view logs:**
-
-```bash
+# 6. Check status and logs
 sudo systemctl status portwatch
 sudo journalctl -u portwatch -f
 ```
 
-**Useful commands:**
-
-```bash
-sudo systemctl restart portwatch        # restart (e.g., after changing config)
-sudo systemctl stop portwatch           # stop now
-sudo systemctl disable --now portwatch  # stop and disable on boot
-```
-
-## Clean Up
-
-```bash
-make clean
-```
+After changing the config or unit file, run `sudo systemctl daemon-reload` (unit changes only) and `sudo systemctl restart portwatch`.
 
 ## TODO
 
-- [ ] Add IPv6 support (dual-stack listening and client address reporting)
-- [ ] Add UDP support (report source IP/port over UDP)
+- [ ] IPv6 support
+- [ ] UDP support
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file.
+MIT — see [LICENSE](LICENSE).
