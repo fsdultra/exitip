@@ -1,8 +1,19 @@
 #ifndef SERVER_H
 #define SERVER_H
 
+#include <netinet/in.h>
+
 #define DEFAULT_LIST_PORT 65535
 
-int server_run(const int *ports, int total_ports, int list_port);
+typedef struct {
+    const int *ports;
+    int total_ports;
+    int list_port;
+    struct in_addr bind_addr;
+    int source_port;
+    int json;
+} server_options_t;
+
+int server_run(const server_options_t *options);
 
 #endif

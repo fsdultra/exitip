@@ -1,11 +1,11 @@
 CC = gcc
-VERSION ?= 1.0.0
-CFLAGS = -Wall -Wextra -O2 -Iinclude -DPW_VERSION=\"$(VERSION)\"
+VERSION ?= 1.1.0
+CFLAGS = -Wall -Wextra -O2 -Iinclude -DEXITIP_VERSION=\"$(VERSION)\"
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
-TARGET = pw
+TARGET = exitip
 SRCDIR = src
 INCDIR = include
 OBJDIR = build
@@ -32,7 +32,10 @@ install: $(TARGET)
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/$(TARGET)
 
+test: $(TARGET)
+	python3 tests/test_exitip.py
+
 clean:
 	rm -rf $(OBJDIR) $(TARGET)
 
-.PHONY: all clean install uninstall
+.PHONY: all test clean install uninstall

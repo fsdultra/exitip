@@ -1,4 +1,4 @@
-# PortWatch configuration
+# ExitIP configuration
 # Test ports: single, comma-separated, or ranges (one entry per line).
 # Blank lines and lines starting with # are ignored.
 

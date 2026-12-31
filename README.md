@@ -1,30 +1,31 @@
-# PortWatch
+# ExitIP
 
 Português (Brasil) | [English](README.en.md)
 
-Um servidor TCP simples em C (sockets POSIX, `poll()`) que responde com o endereço IP do cliente. Escuta em várias portas de teste ao mesmo tempo e também em uma porta de listagem que devolve as portas de teste disponíveis.
+Descubra **qual IP de saída** seu tráfego usa **para cada porta de destino** — útil em cenários de multi-WAN, policy routing (roteamento por porta/destino), NAT e firewalls, onde serviços tradicionais de "qual é meu IP" (que respondem só na 80/443 pelo caminho padrão) não mostram o caminho alternativo. O ExitIP é um servidor em C (sockets POSIX, `poll()`) que escuta em várias portas de teste ao mesmo tempo e devolve o IP de origem visto pelo servidor, além de uma porta de listagem que informa as portas ativas.
 
 ## Casos de uso
 
-- Descobrir o IP de saída (egress) de um cliente atrás de NAT ou firewall.
-- Verificar qual IP é usado quando o roteamento muda conforme a porta de destino (multi-WAN, policy routing).
+- Descobrir o IP de saída (egress) de um cliente atrás de NAT/CGNAT ou firewall.
+- Verificar qual IP é usado quando o roteamento muda conforme a porta de destino (multi-WAN, policy routing, DNAT).
+- Conferir como o NAT mapeia portas de origem (com `-s` ou `-j`).
 - Testar se uma porta TCP está acessível e coletar IPs de origem para allowlists de firewall.
 
 ## Compilação
 
 ```bash
-make                # gera pw
-sudo make install   # opcional: instala em /usr/local/bin/pw
+make                # gera exitip
+sudo make install   # opcional: instala em /usr/local/bin/exitip
 make clean          # remove arquivos de compilação
 ```
 
 ## Uso
 
-As portas de teste devem ser passadas com `-p` ou por um arquivo `-c` (não os dois):
+As portas de teste devem ser passadas com `-p` ou por um arquivo `-c` (não os dois). As demais opções podem ser combinadas livremente:
 
 ```bash
-pw -p <ports> [-p <ports>...] [-l <list_port>]
-pw -c <config_file> [-l <list_port>]
+exitip -p <ports> [-p <ports>...] [opções]
+exitip -c <config_file> [opções]
 ```
 
 Opções:
@@ -32,15 +33,19 @@ Opções:
 - `-p, --port <ports>`: portas de teste — única, separadas por vírgula ou intervalo (repetível; duplicatas ignoradas)
 - `-c, --config <file>`: carrega portas de teste (e `list-port` opcional) de um arquivo de configuração
 - `-l, --list-port <port>`: porta que lista as portas de teste configuradas (padrão: `65535`, sobrescreve o config)
+- `-b, --bind <ip>`: endereço IPv4 local em que o servidor escuta (padrão: `0.0.0.0`, todas as interfaces)
+- `-s, --source-port`: inclui a porta de origem do cliente no formato de texto puro (`ip:porta`)
+- `-j, --json`: retorna as respostas em formato JSON
 - `-v, --version`: exibe a versão do programa
 - `-h, --help`: exibe a ajuda
 
 ```bash
-pw -p 8080 -p 8081 -p 9000
-pw -p 8080,8081,9090
-pw -p 8080-8090
-pw -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
-pw -c /etc/portwatch/portwatch.conf
+exitip -p 8080 -p 8081 -p 9000
+exitip -p 8080,8081,9090
+exitip -p 8080-8090
+exitip -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
+exitip -p 8080,8081 -b 192.168.1.10         # escuta apenas na interface 192.168.1.10 (ex.: só uma WAN)
+exitip -c /etc/exitip/exitip.conf -s  # carrega portas do config e inclui a porta de origem
 ```
 
 ### Arquivo de configuração
@@ -54,49 +59,71 @@ pw -c /etc/portwatch/portwatch.conf
 list-port 9999
 ```
 
-Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for passado na linha de comando, ele tem prioridade sobre o `list-port` do arquivo.
+Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for passado na linha de comando, ele tem prioridade sobre o `list-port` do arquivo. As opções `-b`, `-s` e `-j` podem ser passadas junto com `-c` (inclusive no `ExecStart` do systemd).
 
 ### Consultando a partir do cliente
 
-Use `nc` (ou `telnet`) para consultar o servidor:
+O ExitIP detecta automaticamente se o cliente fala **TCP puro** ou **HTTP** na mesma porta (IPv4). Não precisa escolher um modo no servidor:
+
+**TCP puro (`nc` ou `telnet`):**
 
 ```bash
-nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000 (para pw -p 8080 -p 8081 -p 9000)
-nc 192.168.1.10 8080    # porta de teste -> saída: seu IP de saída visto pelo servidor
+nc 192.168.1.10 8080    # porta de teste -> saída: 203.0.113.10
+nc 192.168.1.10 65535   # porta de listagem -> saída: 8080,8081,9000
 ```
+
+- Com `-s`, a porta de teste responde `ip:porta` (ex.: `203.0.113.10:51234`).
+- Com `-j`, a porta de teste responde `{"ip":"203.0.113.10","sport":51234,"dport":8080}` e a porta de listagem responde `{"ports":[8080,8081,9000]}`.
+
+**HTTP (`curl` ou navegador):**
+
+```bash
+curl http://192.168.1.10:8080/     # HTTP/1.1 200 OK, Content-Type: text/plain -> corpo: seu IP
+curl http://192.168.1.10:65535/    # na porta de listagem -> corpo: lista de portas
+```
+
+Ou abra `http://192.168.1.10:8080/` direto no navegador. Requisições HTTP recebem `200 OK` com `Content-Type: text/plain` (ou `application/json` quando `-j` está ativo).
 
 Observação: se a porta de listagem for igual a uma porta de teste, conectar nela devolve a lista de portas em vez do IP do cliente.
 
-O protocolo é TCP puro (IPv4), não HTTP: prefira `nc` ou `telnet`. O `curl` comum falha com "Received HTTP/0.9"; se usar `curl`, passe `--http0.9` (`curl --http0.9 http://192.168.1.10:8080`).
+## Testes
+
+Requer Python 3 (apenas biblioteca padrão, sem pacotes extras):
+
+```bash
+make test
+```
+
+Os testes sobem o servidor em portas livres escolhidas automaticamente (sem conflitar com serviços em uso) e validam parsing de `-p` (listas/intervalos/duplicatas), `-c`, precedência de `list-port`, `-b`/`--bind`, `-s`, `-j`, TCP puro, HTTP (`GET`/`HEAD`), coexistência TCP/HTTP, encerramento limpo de conexão (sem TCP RST) e casos de erro na linha de comando e no config.
 
 ## Executar como serviço (systemd)
 
-`portwatch.service.example` executa `pw -c /etc/portwatch/portwatch.conf` por padrão. `portwatch.conf.example` serve como configuração inicial:
+`exitip.service.example` executa `exitip -c /etc/exitip/exitip.conf` por padrão. `exitip.conf.example` serve como configuração inicial:
 
 ```bash
 # 1. Instalar o binário
 sudo make install
 
 # 2. Instalar a unit do systemd
-sudo cp portwatch.service.example /etc/systemd/system/portwatch.service
+sudo cp exitip.service.example /etc/systemd/system/exitip.service
 
 # 3. Instalar o arquivo de configuração
-sudo mkdir -p /etc/portwatch
-sudo cp portwatch.conf.example /etc/portwatch/portwatch.conf
+sudo mkdir -p /etc/exitip
+sudo cp exitip.conf.example /etc/exitip/exitip.conf
 
 # 4. Editar as portas no config (ou editar o ExecStart na unit para usar -p em vez de -c)
-sudoedit /etc/portwatch/portwatch.conf
+sudoedit /etc/exitip/exitip.conf
 
 # 5. Habilitar e iniciar
 sudo systemctl daemon-reload
-sudo systemctl enable --now portwatch
+sudo systemctl enable --now exitip
 
 # 6. Verificar status e logs
-sudo systemctl status portwatch
-sudo journalctl -u portwatch -f
+sudo systemctl status exitip
+sudo journalctl -u exitip -f
 ```
 
-Após editar o config ou a unit, execute `sudo systemctl restart portwatch` (e `sudo systemctl daemon-reload` se a unit mudou).
+Após editar o config ou a unit, execute `sudo systemctl restart exitip` (e `sudo systemctl daemon-reload` se a unit mudou). Para usar opções extras como `-b`, `-s` ou `-j` no serviço, basta adicioná-las ao `ExecStart` em `/etc/systemd/system/exitip.service`.
 
 ## TODO / Roadmap
 

@@ -1,14 +1,14 @@
 [Unit]
-Description=PortWatch TCP service
+Description=ExitIP TCP service
 After=network.target
 
 [Service]
 Type=simple
 # Recommended: load test ports and list-port from a configuration file:
-ExecStart=/usr/local/bin/pw -c /etc/portwatch/portwatch.conf
+ExecStart=/usr/local/bin/exitip -c /etc/exitip/exitip.conf
 
 # Alternatively, pass test ports directly (list port on 65535 by default):
-# ExecStart=/usr/local/bin/pw -p 8080,8081,9000
+# ExecStart=/usr/local/bin/exitip -p 8080,8081,9000
 
 Restart=on-failure
 RestartSec=2

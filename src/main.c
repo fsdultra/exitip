@@ -3,22 +3,26 @@
 #include "server.h"
 #include "utils.h"
 
+#include <arpa/inet.h>
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef PW_VERSION
-#define PW_VERSION "1.0.0"
+#ifndef EXITIP_VERSION
+#define EXITIP_VERSION "1.1.0"
 #endif
 
 static void print_usage(FILE *out, const char *prog) {
-    fprintf(out, "Usage: %s -p <ports> [-p <ports>...] [-l <port>]\n", prog);
-    fprintf(out, "       %s -c <file> [-l <port>]\n\n", prog);
+    fprintf(out, "Usage: %s -p <ports> [-p <ports>...] [options]\n", prog);
+    fprintf(out, "       %s -c <file> [options]\n\n", prog);
     fprintf(out, "Options:\n");
     fprintf(out, "  -p, --port <ports>       Test ports: single, comma-separated or range\n");
     fprintf(out, "                           (repeatable, e.g. -p 8080 -p 9000-9010)\n");
     fprintf(out, "  -c, --config <file>      Load test ports from config file (cannot be used with -p)\n");
     fprintf(out, "  -l, --list-port <port>   Port for listing configured ports (default: %d)\n", DEFAULT_LIST_PORT);
+    fprintf(out, "  -b, --bind <ip>          IPv4 address to listen on (default: 0.0.0.0)\n");
+    fprintf(out, "  -s, --source-port        Include client source port in plain text (ip:port)\n");
+    fprintf(out, "  -j, --json               Output responses in JSON format\n");
     fprintf(out, "  -v, --version            Show program version\n");
     fprintf(out, "  -h, --help               Show this help message\n");
 }
@@ -28,6 +32,9 @@ int main(int argc, char *argv[]) {
         {"port", required_argument, NULL, 'p'},
         {"config", required_argument, NULL, 'c'},
         {"list-port", required_argument, NULL, 'l'},
+        {"bind", required_argument, NULL, 'b'},
+        {"source-port", no_argument, NULL, 's'},
+        {"json", no_argument, NULL, 'j'},
         {"version", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, 'h'},
         {NULL, 0, NULL, 0}
@@ -36,9 +43,14 @@ int main(int argc, char *argv[]) {
     static port_list_t ports;
     const char *config_path = NULL;
     int cli_list_port = -1;
+    struct in_addr bind_addr;
+    int source_port = 0;
+    int json_output = 0;
     int opt;
 
-    while ((opt = getopt_long(argc, argv, "p:c:l:vh", long_options, NULL)) != -1) {
+    bind_addr.s_addr = htonl(INADDR_ANY);
+
+    while ((opt = getopt_long(argc, argv, "p:c:l:b:sjvh", long_options, NULL)) != -1) {
         switch (opt) {
         case 'p':
             if (parse_ports_spec(optarg, &ports) != 0) {
@@ -55,8 +67,20 @@ int main(int argc, char *argv[]) {
                 return EXIT_FAILURE;
             }
             break;
+        case 'b':
+            if (inet_pton(AF_INET, optarg, &bind_addr) != 1) {
+                fprintf(stderr, "Invalid bind IPv4 address: %s\n", optarg);
+                return EXIT_FAILURE;
+            }
+            break;
+        case 's':
+            source_port = 1;
+            break;
+        case 'j':
+            json_output = 1;
+            break;
         case 'v':
-            printf("pw %s\n", PW_VERSION);
+            printf("exitip %s\n", EXITIP_VERSION);
             return EXIT_SUCCESS;
         case 'h':
             print_usage(stdout, argv[0]);
@@ -98,5 +122,14 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    return server_run(ports.items, ports.count, list_port) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    server_options_t options = {
+        .ports = ports.items,
+        .total_ports = ports.count,
+        .list_port = list_port,
+        .bind_addr = bind_addr,
+        .source_port = source_port,
+        .json = json_output
+    };
+
+    return server_run(&options) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
