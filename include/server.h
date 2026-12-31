@@ -1,6 +1,8 @@
 #ifndef SERVER_H
 #define SERVER_H
 
-int server_run(const int *ports, int total_ports);
+#define DEFAULT_LIST_PORT 65535
+
+int server_run(const int *ports, int total_ports, int list_port);
 
 #endif

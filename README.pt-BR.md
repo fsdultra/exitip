@@ -43,27 +43,58 @@ PortWatch/
 make
 ```
 
-Isso gera o binário `./pw`.
+Isso gera o binário `pw`.
 
 ## Uso
 
+Inicie o servidor informando uma ou mais portas de teste:
+
 ```bash
-./pw [options] <port1> [port2] [port3]...
+pw [options] <port1> [port2] [port3]...
 ```
+
+Além das portas de teste, o servidor também escuta em uma porta para listar as portas configuradas: **65535** por padrão, ou outra porta informada com `--list-port`.
 
 Opções:
 
 - `-c, --config <file>`: carrega portas a partir de um arquivo de configuração
+- `-l, --list-port <port>`: porta para listar as portas configuradas (padrão: 65535)
 - `-h, --help`: exibe a ajuda
 
 Exemplos:
 
 ```bash
-./pw 8080 8081 9000
-./pw -c /etc/portwatch/portwatch.conf
-./pw --config /etc/portwatch/portwatch.conf
-./pw -c ports.conf 9000            # combina config e porta(s) extra(s)
+# Escuta nas portas de teste 8080/8081/9000 (lista de portas na 65535)
+pw 8080 8081 9000
+
+# Carrega as portas de teste do arquivo de configuração (lista de portas na 65535)
+pw -c /etc/portwatch/portwatch.conf
+
+# Usa uma porta customizada (9999) para listar as portas
+pw -l 9999 8080 8081
+pw --list-port 9999 8080 8081
 ```
+
+### Listar as portas disponíveis pelo cliente
+
+Para saber quais portas o servidor oferece, conecte-se na porta de listagem usando `nc` (ou `telnet`):
+
+```bash
+nc 192.168.1.10 65535        # porta de listagem padrão
+# saída: 8080,8081,9000
+
+# Se iniciado com --list-port 9999:
+nc 192.168.1.10 9999
+# saída: 8080,8081
+```
+
+Para saber seu IP de saída em um serviço, conecte-se em uma dessas portas de teste:
+
+```bash
+nc 192.168.1.10 8080
+```
+
+> Observação: a porta de listagem (padrão **65535**) devolve a lista de portas de teste em vez do IP do cliente.
 
 Exemplo de `portwatch.conf` (uma porta por linha):
 

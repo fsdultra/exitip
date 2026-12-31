@@ -42,27 +42,58 @@ PortWatch/
 make
 ```
 
-This produces the `./pw` binary.
+This produces the `pw` binary.
 
 ## Usage
 
+Start the server with one or more test ports:
+
 ```bash
-./pw [options] <port1> [port2] [port3]...
+pw [options] <port1> [port2] [port3]...
 ```
+
+Besides the test ports, the server also listens on a port for listing the configured ports: **65535** by default, or another port specified with `--list-port`.
 
 Options:
 
 - `-c, --config <file>`: load ports from a configuration file
+- `-l, --list-port <port>`: port for listing configured ports (default: 65535)
 - `-h, --help`: show help
 
 Examples:
 
 ```bash
-./pw 8080 8081 9000
-./pw -c /etc/portwatch/portwatch.conf
-./pw --config /etc/portwatch/portwatch.conf
-./pw -c ports.conf 9000            # combine config and extra port(s)
+# Listen on test ports 8080/8081/9000 (port list on 65535)
+pw 8080 8081 9000
+
+# Load test ports from config (port list on 65535)
+pw -c /etc/portwatch/portwatch.conf
+
+# Use a custom port (9999) for listing ports
+pw -l 9999 8080 8081
+pw --list-port 9999 8080 8081
 ```
+
+### Listing available ports from the client
+
+To find out which ports the server offers, connect to the list port with `nc` (or `telnet`):
+
+```bash
+nc 192.168.1.10 65535        # default list port
+# output: 8080,8081,9000
+
+# If started with --list-port 9999:
+nc 192.168.1.10 9999
+# output: 8080,8081
+```
+
+To get your outbound IP for a service, connect to one of those test ports:
+
+```bash
+nc 192.168.1.10 8080
+```
+
+> Note: the list port (default **65535**) returns the list of test ports instead of the client IP.
 
 Example `portwatch.conf` (one port per line):
 

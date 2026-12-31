@@ -11,8 +11,9 @@ static void print_usage(FILE *out, const char *prog) {
     fprintf(out, "Usage: %s [options] <port1> [port2] [port3]...\n", prog);
     fprintf(out, "\n");
     fprintf(out, "Options:\n");
-    fprintf(out, "  -c, --config <file>    Load ports from a configuration file\n");
-    fprintf(out, "  -h, --help             Show this help message\n");
+    fprintf(out, "  -c, --config <file>      Load ports from a configuration file\n");
+    fprintf(out, "  -l, --list-port <port>   Port for listing configured ports (default: %d)\n", DEFAULT_LIST_PORT);
+    fprintf(out, "  -h, --help               Show this help message\n");
 }
 
 static int ensure_capacity(int **ports, int *capacity, int needed) {
@@ -57,6 +58,7 @@ static int append_ports(int **ports, int *count, int *capacity, const int *src, 
 int main(int argc, char *argv[]) {
     static const struct option long_options[] = {
         {"config", required_argument, NULL, 'c'},
+        {"list-port", required_argument, NULL, 'l'},
         {"help", no_argument, NULL, 'h'},
         {NULL, 0, NULL, 0}
     };
@@ -64,9 +66,10 @@ int main(int argc, char *argv[]) {
     int *ports = NULL;
     int total_ports = 0;
     int capacity = 0;
+    int list_port = DEFAULT_LIST_PORT;
     int opt;
 
-    while ((opt = getopt_long(argc, argv, "c:h", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "c:l:h", long_options, NULL)) != -1) {
         switch (opt) {
         case 'c': {
             int *config_ports = NULL;
@@ -83,6 +86,13 @@ int main(int argc, char *argv[]) {
             free(config_ports);
             break;
         }
+        case 'l':
+            if (parse_port_arg(optarg, &list_port) != 0) {
+                fprintf(stderr, "Invalid port: %s\n", optarg);
+                free(ports);
+                return EXIT_FAILURE;
+            }
+            break;
         case 'h':
             print_usage(stdout, argv[0]);
             free(ports);
@@ -113,7 +123,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    int rc = server_run(ports, total_ports);
+    int rc = server_run(ports, total_ports, list_port);
     free(ports);
     return rc == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
