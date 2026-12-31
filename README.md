@@ -9,7 +9,7 @@ This version uses `poll()` to monitor multiple listening sockets in a single pro
 ```text
 PortWatch/
 ├── src/
-│   ├── main.c      # validates arguments and starts the server
+│   ├── main.c      # argument parsing and program entry point
 │   ├── server.c    # creates sockets, poll() loop, and client handling
 │   ├── logger.c    # timestamped logs
 │   ├── utils.c     # port validation/parsing
@@ -35,17 +35,22 @@ This produces the `./pw` binary.
 
 ## Usage
 
-Provide one or more ports as arguments:
-
 ```bash
-./pw 8080
-./pw 8080 8081 9000
+./pw [options] <port1> [port2] [port3]...
 ```
 
-Or load ports from a configuration file:
+Options:
+
+- `-c, --config <file>`: load ports from a configuration file
+- `-h, --help`: show help
+
+Examples:
 
 ```bash
+./pw 8080 8081 9000
 ./pw -c /etc/portwatch/portwatch.conf
+./pw --config /etc/portwatch/portwatch.conf
+./pw -c ports.conf 9000            # combine config and extra port(s)
 ```
 
 Example `portwatch.conf` (one port per line):
