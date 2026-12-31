@@ -4,6 +4,7 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +59,36 @@ static void build_list_response(char *buf, const int *ports, int total_ports) {
     }
     buf[offset] = '\n';
     buf[offset + 1] = '\0';
+}
+
+static void send_all(int fd, const char *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, buf + sent, len - sent, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            break;
+        }
+        sent += (size_t)n;
+    }
+}
+
+static void close_client(int client_fd) {
+    shutdown(client_fd, SHUT_WR);
+
+    int flags = fcntl(client_fd, F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(client_fd, F_SETFL, flags | O_NONBLOCK);
+    }
+
+    /* Drain pending client data so close() sends FIN instead of TCP RST. */
+    char discard[4096];
+    while (recv(client_fd, discard, sizeof(discard), 0) > 0) {
+    }
+
+    close(client_fd);
 }
 
 int server_run(const int *ports, int total_ports, int list_port) {
@@ -131,13 +162,13 @@ int server_run(const int *ports, int total_ports, int list_port) {
             log_connection(ip, ntohs(client.sin_port), ntohs(local.sin_port));
 
             if (i == list_index) {
-                send(client_fd, list_response, strlen(list_response), MSG_NOSIGNAL);
+                send_all(client_fd, list_response, strlen(list_response));
             } else {
                 char response[INET_ADDRSTRLEN + 2];
                 int len = snprintf(response, sizeof(response), "%s\n", ip);
-                send(client_fd, response, (size_t)len, MSG_NOSIGNAL);
+                send_all(client_fd, response, (size_t)len);
             }
-            close(client_fd);
+            close_client(client_fd);
         }
     }
 

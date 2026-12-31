@@ -32,6 +32,7 @@ Opções:
 - `-p, --port <ports>`: portas de teste — única, separadas por vírgula ou intervalo (repetível; duplicatas ignoradas)
 - `-c, --config <file>`: carrega portas de teste (e `list-port` opcional) de um arquivo de configuração
 - `-l, --list-port <port>`: porta que lista as portas de teste configuradas (padrão: `65535`, sobrescreve o config)
+- `-v, --version`: exibe a versão do programa
 - `-h, --help`: exibe a ajuda
 
 ```bash
@@ -65,6 +66,8 @@ nc 192.168.1.10 8080    # porta de teste -> saída: seu IP de saída visto pelo 
 ```
 
 Observação: se a porta de listagem for igual a uma porta de teste, conectar nela devolve a lista de portas em vez do IP do cliente.
+
+O protocolo é TCP puro (IPv4), não HTTP: prefira `nc` ou `telnet`. O `curl` comum falha com "Received HTTP/0.9"; se usar `curl`, passe `--http0.9` (`curl --http0.9 http://192.168.1.10:8080`).
 
 ## Executar como serviço (systemd)
 

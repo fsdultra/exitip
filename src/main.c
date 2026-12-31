@@ -7,6 +7,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#ifndef PW_VERSION
+#define PW_VERSION "1.0.0"
+#endif
+
 static void print_usage(FILE *out, const char *prog) {
     fprintf(out, "Usage: %s -p <ports> [-p <ports>...] [-l <port>]\n", prog);
     fprintf(out, "       %s -c <file> [-l <port>]\n\n", prog);
@@ -15,6 +19,7 @@ static void print_usage(FILE *out, const char *prog) {
     fprintf(out, "                           (repeatable, e.g. -p 8080 -p 9000-9010)\n");
     fprintf(out, "  -c, --config <file>      Load test ports from config file (cannot be used with -p)\n");
     fprintf(out, "  -l, --list-port <port>   Port for listing configured ports (default: %d)\n", DEFAULT_LIST_PORT);
+    fprintf(out, "  -v, --version            Show program version\n");
     fprintf(out, "  -h, --help               Show this help message\n");
 }
 
@@ -23,6 +28,7 @@ int main(int argc, char *argv[]) {
         {"port", required_argument, NULL, 'p'},
         {"config", required_argument, NULL, 'c'},
         {"list-port", required_argument, NULL, 'l'},
+        {"version", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, 'h'},
         {NULL, 0, NULL, 0}
     };
@@ -32,7 +38,7 @@ int main(int argc, char *argv[]) {
     int cli_list_port = -1;
     int opt;
 
-    while ((opt = getopt_long(argc, argv, "p:c:l:h", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:c:l:vh", long_options, NULL)) != -1) {
         switch (opt) {
         case 'p':
             if (parse_ports_spec(optarg, &ports) != 0) {
@@ -49,6 +55,9 @@ int main(int argc, char *argv[]) {
                 return EXIT_FAILURE;
             }
             break;
+        case 'v':
+            printf("pw %s\n", PW_VERSION);
+            return EXIT_SUCCESS;
         case 'h':
             print_usage(stdout, argv[0]);
             return EXIT_SUCCESS;

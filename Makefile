@@ -1,22 +1,25 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -O2 -Iinclude
+VERSION ?= 1.0.0
+CFLAGS = -Wall -Wextra -O2 -Iinclude -DPW_VERSION=\"$(VERSION)\"
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 
 TARGET = pw
 SRCDIR = src
+INCDIR = include
 OBJDIR = build
 
 SRCS = $(SRCDIR)/main.c $(SRCDIR)/server.c $(SRCDIR)/logger.c $(SRCDIR)/utils.c $(SRCDIR)/config.c
 OBJS = $(OBJDIR)/main.o $(OBJDIR)/server.o $(OBJDIR)/logger.o $(OBJDIR)/utils.o $(OBJDIR)/config.o
+HDRS = $(wildcard $(INCDIR)/*.h)
 
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS)
 
-$(OBJDIR)/%.o: $(SRCDIR)/%.c | $(OBJDIR)
+$(OBJDIR)/%.o: $(SRCDIR)/%.c $(HDRS) | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(OBJDIR):

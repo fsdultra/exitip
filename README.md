@@ -32,6 +32,7 @@ Options:
 - `-p, --port <ports>`: test ports — single, comma-separated, or range (repeatable; duplicates ignored)
 - `-c, --config <file>`: load test ports (and optional `list-port`) from a config file
 - `-l, --list-port <port>`: port that lists configured test ports (default: `65535`, overrides config)
+- `-v, --version`: show program version
 - `-h, --help`: show help
 
 ```bash
@@ -65,6 +66,8 @@ nc 192.168.1.10 8080    # test port -> outputs your outbound IP as seen by the s
 ```
 
 Note: if `list-port` matches one of the test ports, connecting to it returns the port list instead of the client IP.
+
+The protocol is raw TCP (IPv4), not HTTP: prefer `nc` or `telnet`. Plain `curl` fails with "Received HTTP/0.9"; if using `curl`, pass `--http0.9` (`curl --http0.9 http://192.168.1.10:8080`).
 
 ## Running as a Service (systemd)
 
