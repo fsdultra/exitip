@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #define BACKLOG 512
@@ -17,10 +18,19 @@
 #define HTTP_DETECT_TIMEOUT_MS 100
 /* Worst case: 65535 ports of 5 digits + comma, plus JSON wrapper and newline. */
 #define MAX_LIST_RESPONSE ((size_t)65535 * 6 + 32)
+#define MAX_RATE_ENTRIES 1024
+#define RATE_WINDOW_SECONDS 60
 
 #define PROTO_RAW 0
 #define PROTO_HTTP 1
 #define PROTO_HTTP_HEAD 2
+
+typedef struct {
+    uint32_t address;
+    time_t window_start;
+    unsigned int count;
+    int used;
+} rate_entry_t;
 
 static int create_server_socket(struct in_addr bind_addr, int port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -155,6 +165,59 @@ static void close_client(int client_fd) {
     close(client_fd);
 }
 
+static int client_is_allowed(const struct in_addr *address, const acl_list_t *acl) {
+    if (acl == NULL || acl->count == 0) {
+        return 1;
+    }
+
+    uint32_t client = ntohl(address->s_addr);
+    for (int i = 0; i < acl->count; i++) {
+        if ((client & acl->items[i].mask) == acl->items[i].network) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int rate_limit_allows(uint32_t address, int limit, rate_entry_t *entries) {
+    if (limit <= 0) {
+        return 1;
+    }
+
+    time_t now = time(NULL);
+    rate_entry_t *free_entry = NULL;
+    rate_entry_t *oldest = &entries[0];
+
+    for (int i = 0; i < MAX_RATE_ENTRIES; i++) {
+        rate_entry_t *entry = &entries[i];
+        if (!entry->used) {
+            free_entry = entry;
+            break;
+        }
+        if (entry->window_start < oldest->window_start) {
+            oldest = entry;
+        }
+        if (entry->address == address) {
+            if (now - entry->window_start >= RATE_WINDOW_SECONDS) {
+                entry->window_start = now;
+                entry->count = 0;
+            }
+            if (entry->count >= (unsigned int)limit) {
+                return 0;
+            }
+            entry->count++;
+            return 1;
+        }
+    }
+
+    rate_entry_t *entry = free_entry != NULL ? free_entry : oldest;
+    entry->used = 1;
+    entry->address = address;
+    entry->window_start = now;
+    entry->count = 1;
+    return 1;
+}
+
 static void handle_client(int client_fd, int is_list_port, const server_options_t *options,
                           const char *list_response, size_t list_response_len) {
     struct sockaddr_in client;
@@ -234,6 +297,7 @@ int server_run(const server_options_t *options) {
 
     int count = 0;
     int list_index = -1;
+    rate_entry_t rate_entries[MAX_RATE_ENTRIES] = {0};
 
     for (int i = 0; i < options->total_ports; i++) {
         sockets[count].fd = create_server_socket(options->bind_addr, options->ports[i]);
@@ -276,9 +340,17 @@ int server_run(const server_options_t *options) {
                 continue;
             }
 
-            int client_fd = accept(sockets[i].fd, NULL, NULL);
+            struct sockaddr_in client;
+            socklen_t client_len = sizeof(client);
+            int client_fd = accept(sockets[i].fd, (struct sockaddr *)&client, &client_len);
             if (client_fd < 0) {
                 log_perror("accept");
+                continue;
+            }
+
+            if (!client_is_allowed(&client.sin_addr, options->acl) ||
+                !rate_limit_allows(client.sin_addr.s_addr, options->rate_limit, rate_entries)) {
+                close_client(client_fd);
                 continue;
             }
 

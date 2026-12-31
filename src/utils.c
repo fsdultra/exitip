@@ -3,6 +3,7 @@
 #include "logger.h"
 
 #include <ctype.h>
+#include <arpa/inet.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,4 +127,44 @@ int parse_ports_spec(const char *spec, port_list_t *list) {
 
     free(copy);
     return status;
+}
+
+int parse_ipv4_cidr(const char *spec, acl_rule_t *out_rule) {
+    if (spec == NULL || *spec == '\0' || out_rule == NULL) {
+        return -1;
+    }
+
+    char *copy = strdup(spec);
+    if (copy == NULL) {
+        log_perror("strdup");
+        return -1;
+    }
+
+    char *slash = strchr(copy, '/');
+    int prefix = 32;
+    if (slash != NULL) {
+        *slash = '\0';
+        char *end = NULL;
+        errno = 0;
+        long parsed = strtol(slash + 1, &end, 10);
+        if (errno != 0 || *copy == '\0' || *(slash + 1) == '\0' ||
+            *end != '\0' || parsed < 0 || parsed > 32) {
+            free(copy);
+            return -1;
+        }
+        prefix = (int)parsed;
+    }
+
+    struct in_addr address;
+    if (inet_pton(AF_INET, copy, &address) != 1) {
+        free(copy);
+        return -1;
+    }
+    free(copy);
+
+    uint32_t mask = prefix == 0 ? 0U : UINT32_MAX << (32 - prefix);
+    uint32_t network = ntohl(address.s_addr) & mask;
+    out_rule->network = network;
+    out_rule->mask = mask;
+    return 0;
 }

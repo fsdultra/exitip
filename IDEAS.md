@@ -38,10 +38,9 @@ A filosofia do ExitIP é ser uma ferramenta pequena, simples e confiável para *
   - Servir a resposta também sob TLS (ex.: OpenSSL ou mbedTLS), diretamente ou documentado atrás de um reverse proxy (nginx/Caddy).
   - Muitas redes corporativas, hotéis e aeroportos só permitem saída em TCP 443 com TLS; também ajuda a testar inspeção de tráfego (SNI/DPI).
 
-- [ ] **Proteções básicas para exposição pública na internet**
-  - Já mitigado parcialmente: `-q`/`--quiet` desliga o log por conexão (evitando inundação no journald) e o backlog de escuta já é 512.
-  - **Rate limit simples por IP de origem:** limitar conexões por minuto por IP cliente, protegendo CPU.
-  - **ACL de clientes no config:** diretiva como `allow 10.0.0.0/8` (CIDRs/IPs permitidos), respondendo apenas a clientes conhecidos.
+- [x] **Proteções básicas para exposição pública na internet**
+  - Implementado: `-q`/`--quiet` desliga o log por conexão, o backlog de escuta é 512, `-r`/`--rate-limit N` limita conexões por IP em uma janela de 60 segundos, e o config aceita `allow IP`/`allow CIDR` como allowlist.
+  - Sem regras `allow`, todos os clientes são permitidos. Com pelo menos uma regra, somente endereços correspondentes são aceitos.
 
 - [x] **Saída em JSON (opcional)**
   - Implementado: `-j` / `--json` retorna `{"ip":"...","sport":...,"dport":...}` nas portas de teste e `{"ports":[...]}` na porta de listagem (tanto em TCP puro quanto em HTTP, com `Content-Type: application/json`).

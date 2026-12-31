@@ -37,6 +37,7 @@ Opções:
 - `-s, --source-port`: inclui a porta de origem do cliente no formato de texto puro (`ip:porta`)
 - `-j, --json`: retorna as respostas em formato JSON
 - `-q, --quiet`: modo silencioso — não grava log por conexão (mantém log de inicialização e erros)
+- `-r, --rate-limit <n>`: limita conexões por IP cliente em uma janela de 60 segundos (`0` desativa; CLI sobrescreve o config)
 - `-v, --version`: exibe a versão do programa
 - `-h, --help`: exibe a ajuda
 
@@ -60,7 +61,15 @@ exitip -c /etc/exitip/exitip.conf -s    # carrega portas do config e inclui a po
 list-port 9999
 ```
 
-Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for passado na linha de comando, ele tem prioridade sobre o `list-port` do arquivo. As opções `-b`, `-s` e `-j` podem ser passadas junto com `-c` (inclusive no `ExecStart` do systemd).
+Linhas em branco e comentários `#` são ignorados. Se `--list-port` também for passado na linha de comando, ele tem prioridade sobre o `list-port` do arquivo. As opções `-b`, `-s`, `-j` e `-r` podem ser passadas junto com `-c` (inclusive no `ExecStart` do systemd).
+
+O arquivo também aceita `rate-limit N` e regras `allow IP` ou `allow CIDR`. Se existir pelo menos uma regra `allow`, somente clientes que correspondam a uma delas serão aceitos. Sem regras `allow`, todos os clientes são permitidos:
+
+```ini
+rate-limit 60
+allow 192.168.1.0/24
+allow 10.0.0.5
+```
 
 ### Consultando a partir do cliente
 
@@ -95,7 +104,7 @@ Requer Python 3 (apenas biblioteca padrão, sem pacotes extras):
 make test
 ```
 
-Os testes sobem o servidor em portas livres escolhidas automaticamente (sem conflitar com serviços em uso) e validam parsing de `-p` (listas/intervalos/duplicatas), `-c`, precedência de `list-port`, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, TCP puro, HTTP (`GET`/`HEAD`), coexistência TCP/HTTP, encerramento limpo de conexão (sem TCP RST) e casos de erro na linha de comando e no config.
+Os testes sobem o servidor em portas livres escolhidas automaticamente (sem conflitar com serviços em uso) e validam parsing de `-p` (listas/intervalos/duplicatas), `-c`, precedência de `list-port`, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, `--rate-limit`, ACL por IPv4/CIDR, TCP puro, HTTP (`GET`/`HEAD`), coexistência TCP/HTTP, encerramento limpo de conexão (sem TCP RST) e casos de erro na linha de comando e no config.
 
 Além disso, o GitHub Actions (`.github/workflows/ci.yml`) compila com `-Werror` e roda `make test` em cada push e pull request — uma vez normal e outra com AddressSanitizer + UndefinedBehaviorSanitizer.
 
@@ -126,7 +135,7 @@ sudo systemctl status exitip
 sudo journalctl -u exitip -f
 ```
 
-Após editar o config ou a unit, execute `sudo systemctl restart exitip` (e `sudo systemctl daemon-reload` se a unit mudou). Para usar opções extras como `-b`, `-s`, `-j` ou `-q` (reduz bastante o volume de logs em servidores expostos) no serviço, basta adicioná-las ao `ExecStart` em `/etc/systemd/system/exitip.service`.
+Após editar o config ou a unit, execute `sudo systemctl restart exitip` (e `sudo systemctl daemon-reload` se a unit mudou). Para usar opções extras como `-b`, `-s`, `-j`, `-q` ou `-r` (reduz volume de logs e conexões em servidores expostos) no serviço, basta adicioná-las ao `ExecStart` em `/etc/systemd/system/exitip.service`.
 
 ## TODO / Roadmap
 

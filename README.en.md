@@ -37,6 +37,7 @@ Options:
 - `-s, --source-port`: include client source port in plain text output (`ip:port`)
 - `-j, --json`: output responses in JSON format
 - `-q, --quiet`: quiet mode — suppress per-connection logs (startup and error logs are still written)
+- `-r, --rate-limit <n>`: limit connections per client IP in a 60-second window (`0` disables; CLI overrides config)
 - `-v, --version`: show program version
 - `-h, --help`: show help
 
@@ -60,7 +61,15 @@ exitip -c /etc/exitip/exitip.conf -s    # load ports from config and include sou
 list-port 9999
 ```
 
-Blank lines and `#` comments are ignored. If `--list-port` is also given on the command line, it takes precedence over `list-port` in the file. Options `-b`, `-s`, and `-j` can be combined with `-c` (including in the systemd `ExecStart`).
+Blank lines and `#` comments are ignored. If `--list-port` is also given on the command line, it takes precedence over `list-port` in the file. Options `-b`, `-s`, `-j`, and `-r` can be combined with `-c` (including in the systemd `ExecStart`).
+
+The file also accepts `rate-limit N` and `allow IP` or `allow CIDR` rules. If at least one `allow` rule exists, only matching clients are accepted. Without `allow` rules, all clients are allowed:
+
+```ini
+rate-limit 60
+allow 192.168.1.0/24
+allow 10.0.0.5
+```
 
 ### Querying from a client
 
@@ -95,7 +104,7 @@ Requires Python 3 (standard library only, no extra packages):
 make test
 ```
 
-The tests start the server on automatically chosen free ports (so they do not clash with running services) and cover `-p` parsing (lists/ranges/duplicates), `-c`, `list-port` precedence, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, raw TCP, HTTP (`GET`/`HEAD`), TCP/HTTP coexistence, clean connection close (no TCP RST), and CLI/config error cases.
+The tests start the server on automatically chosen free ports (so they do not clash with running services) and cover `-p` parsing (lists/ranges/duplicates), `-c`, `list-port` precedence, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, `--rate-limit`, IPv4/CIDR ACLs, raw TCP, HTTP (`GET`/`HEAD`), TCP/HTTP coexistence, clean connection close (no TCP RST), and CLI/config error cases.
 
 In addition, GitHub Actions (`.github/workflows/ci.yml`) builds with `-Werror` and runs `make test` on every push and pull request — once normally and once under AddressSanitizer + UndefinedBehaviorSanitizer.
 
@@ -126,7 +135,7 @@ sudo systemctl status exitip
 sudo journalctl -u exitip -f
 ```
 
-After editing the config or unit file, run `sudo systemctl restart exitip` (and `sudo systemctl daemon-reload` if the unit changed). To use extra options such as `-b`, `-s`, `-j`, or `-q` (greatly reduces log volume on exposed servers) with the service, add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
+After editing the config or unit file, run `sudo systemctl restart exitip` (and `sudo systemctl daemon-reload` if the unit changed). To use extra options such as `-b`, `-s`, `-j`, `-q`, or `-r` (reduces log volume and connection load on exposed servers) with the service, add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
 
 ## TODO / Roadmap
 

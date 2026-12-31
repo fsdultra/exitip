@@ -4,12 +4,13 @@
 #include "utils.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #ifndef EXITIP_VERSION
-#define EXITIP_VERSION "1.2.0"
+#define EXITIP_VERSION "1.3.0"
 #endif
 
 static void print_usage(FILE *out, const char *prog) {
@@ -24,6 +25,7 @@ static void print_usage(FILE *out, const char *prog) {
     fprintf(out, "  -s, --source-port        Include client source port in plain text (ip:port)\n");
     fprintf(out, "  -j, --json               Output responses in JSON format\n");
     fprintf(out, "  -q, --quiet              Suppress per-connection logs (startup/errors still shown)\n");
+    fprintf(out, "  -r, --rate-limit <n>     Maximum connections per client IP per minute (0: disabled)\n");
     fprintf(out, "  -v, --version            Show program version\n");
     fprintf(out, "  -h, --help               Show this help message\n");
 }
@@ -37,6 +39,7 @@ int main(int argc, char *argv[]) {
         {"source-port", no_argument, NULL, 's'},
         {"json", no_argument, NULL, 'j'},
         {"quiet", no_argument, NULL, 'q'},
+        {"rate-limit", required_argument, NULL, 'r'},
         {"version", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, 'h'},
         {NULL, 0, NULL, 0}
@@ -49,11 +52,12 @@ int main(int argc, char *argv[]) {
     int source_port = 0;
     int json_output = 0;
     int quiet = 0;
+    int cli_rate_limit = -1;
     int opt;
 
     bind_addr.s_addr = htonl(INADDR_ANY);
 
-    while ((opt = getopt_long(argc, argv, "p:c:l:b:sqjvh", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:c:l:b:sqjr:vh", long_options, NULL)) != -1) {
         switch (opt) {
         case 'p':
             if (parse_ports_spec(optarg, &ports) != 0) {
@@ -85,6 +89,18 @@ int main(int argc, char *argv[]) {
         case 'q':
             quiet = 1;
             break;
+        case 'r': {
+            char *end = NULL;
+            errno = 0;
+            long value = strtol(optarg, &end, 10);
+            if (errno != 0 || *optarg == '\0' || *end != '\0' ||
+                value < 0 || value > 1000000) {
+                fprintf(stderr, "Invalid rate limit: %s\n", optarg);
+                return EXIT_FAILURE;
+            }
+            cli_rate_limit = (int)value;
+            break;
+        }
         case 'v':
             printf("exitip %s\n", EXITIP_VERSION);
             return EXIT_SUCCESS;
@@ -104,6 +120,8 @@ int main(int argc, char *argv[]) {
     }
 
     int list_port = DEFAULT_LIST_PORT;
+    int rate_limit = 0;
+    acl_list_t acl = {0};
 
     if (config_path != NULL) {
         if (ports.count > 0) {
@@ -111,16 +129,22 @@ int main(int argc, char *argv[]) {
             return EXIT_FAILURE;
         }
         int config_list_port = -1;
-        if (load_ports_from_config(config_path, &ports, &config_list_port) != 0) {
+        int config_rate_limit = 0;
+        if (load_ports_from_config(config_path, &ports, &config_list_port,
+                                   &config_rate_limit, &acl) != 0) {
             return EXIT_FAILURE;
         }
         if (config_list_port > 0) {
             list_port = config_list_port;
         }
+        rate_limit = config_rate_limit;
     }
 
     if (cli_list_port != -1) {
         list_port = cli_list_port;
+    }
+    if (cli_rate_limit != -1) {
+        rate_limit = cli_rate_limit;
     }
 
     if (ports.count == 0) {
@@ -135,7 +159,9 @@ int main(int argc, char *argv[]) {
         .bind_addr = bind_addr,
         .source_port = source_port,
         .json = json_output,
-        .quiet = quiet
+        .quiet = quiet,
+        .rate_limit = rate_limit,
+        .acl = &acl
     };
 
     return server_run(&options) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

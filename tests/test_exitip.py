@@ -163,7 +163,7 @@ class CliTests(unittest.TestCase):
         for flag in ("-h", "--help"):
             r = run_cli(flag)
             self.assertEqual(r.returncode, 0, r.stderr)
-            for opt in ("-p, --port", "-c, --config", "-l, --list-port", "-b, --bind", "-s, --source-port", "-j, --json", "-q, --quiet"):
+            for opt in ("-p, --port", "-c, --config", "-l, --list-port", "-b, --bind", "-s, --source-port", "-j, --json", "-q, --quiet", "-r, --rate-limit"):
                 self.assertIn(opt, r.stdout)
 
         for flag in ("-v", "--version"):
@@ -193,6 +193,9 @@ class CliTests(unittest.TestCase):
             ("-p", str(p1), "-b", "not-an-ip"),
             ("-p", str(p1), "-b", "999.999.1.1"),
             ("-p", str(p1), "-b", "::1"),
+            ("-p", str(p1), "-r", "-1"),
+            ("-p", str(p1), "-r", "abc"),
+            ("-p", str(p1), "-r", "1000001"),
             ("-c",),
             ("-b",),
         ]
@@ -216,6 +219,11 @@ class CliTests(unittest.TestCase):
             f"{p1}\nlist-port=9999\n",
             f"{p1}\nlist-port abc\n",
             f"{p1}\nlist-port\n",
+            f"{p1}\nrate-limit abc\n",
+            f"{p1}\nrate-limit -1\n",
+            f"{p1}\nallow 300.1.1.1\n",
+            f"{p1}\nallow 192.168.1.0/33\n",
+            f"{p1}\nallow 192.168.1.0/\n",
             "not-a-port\n",
         ]
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -370,6 +378,40 @@ class NetworkTests(unittest.TestCase):
             listeners = port_listeners_ipv4_hex(p1)
             if listeners is not None:
                 self.assertEqual(listeners, {"00000000"})
+
+    def test_acl_allowlist(self):
+        p1, lp = free_ports(2)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "exitip.conf")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"{p1}\nlist-port {lp}\nallow 127.0.0.0/8\n")
+            with ServerInstance("-c", path):
+                self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+                self.assertEqual(raw_query(lp)[0], f"{p1}\n".encode())
+
+    def test_rate_limit_cli(self):
+        p1, lp = free_ports(2)
+        with ServerInstance("-p", str(p1), "-l", str(lp), "-r", "2", "-q"):
+            self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+            self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+            self.assertEqual(raw_query(p1)[0], b"")
+
+    def test_rate_limit_config_and_cli_precedence(self):
+        p1, lp, cli_lp = free_ports(3)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "exitip.conf")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"{p1}\nlist-port {lp}\nrate-limit 1\n")
+
+            with ServerInstance("-c", path):
+                self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+                self.assertEqual(raw_query(p1)[0], b"")
+
+            # CLI rate-limit overrides the config value.
+            with ServerInstance("-c", path, "-r", "2"):
+                self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+                self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+                self.assertEqual(raw_query(p1)[0], b"")
 
     def test_config_file_and_precedence(self):
         block = contiguous_ports(5)

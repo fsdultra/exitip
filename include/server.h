@@ -3,6 +3,8 @@
 
 #include <netinet/in.h>
 
+#include "utils.h"
+
 #define DEFAULT_LIST_PORT 65535
 
 typedef struct {
@@ -13,6 +15,8 @@ typedef struct {
     int source_port;
     int json;
     int quiet;
+    int rate_limit;
+    const acl_list_t *acl;
 } server_options_t;
 
 int server_run(const server_options_t *options);
