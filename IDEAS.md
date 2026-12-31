@@ -39,7 +39,8 @@ A filosofia do ExitIP é ser uma ferramenta pequena, simples e confiável para *
   - Muitas redes corporativas, hotéis e aeroportos só permitem saída em TCP 443 com TLS; também ajuda a testar inspeção de tráfego (SNI/DPI).
 
 - [ ] **Proteções básicas para exposição pública na internet**
-  - **Rate limit simples por IP de origem:** limitar conexões por minuto por IP cliente, protegendo CPU e evitando inundação de logs de scanners/bots.
+  - Já mitigado parcialmente: `-q`/`--quiet` desliga o log por conexão (evitando inundação no journald) e o backlog de escuta já é 512.
+  - **Rate limit simples por IP de origem:** limitar conexões por minuto por IP cliente, protegendo CPU.
   - **ACL de clientes no config:** diretiva como `allow 10.0.0.0/8` (CIDRs/IPs permitidos), respondendo apenas a clientes conhecidos.
 
 - [x] **Saída em JSON (opcional)**
@@ -50,9 +51,11 @@ A filosofia do ExitIP é ser uma ferramenta pequena, simples e confiável para *
 - [x] **Testes automatizados (`make test`)**
   - Implementado: `tests/test_pw.py` (Python 3, apenas stdlib) integrado ao alvo `make test`, cobrindo CLI, config, portas, TCP puro, HTTP, `-b`, `-s`, `-j` e encerramento limpo de conexão.
 
-- [ ] **CI no GitHub Actions**
-  - Configurar GitHub Actions rodando `make` (com `-Werror` e/ou ASan/UBSan via `CFLAGS`/`LDFLAGS`) e `make test` em cada push, pull request e tag.
-  - Pode gerar também artefatos de release automaticamente.
+- [x] **CI no GitHub Actions**
+  - Implementado em `.github/workflows/ci.yml`: roda a cada push, pull request ou disparo manual com 2 jobs — build com `-Werror` + `make test`, e build com ASan/UBSan + `make test`.
+
+- [ ] **Gerar artefatos de release automaticamente no CI**
+  - Complemento futuro do CI: anexar binários compilados (e/ou pacote `.deb`) automaticamente ao criar tags de release.
 
 - [ ] **Releases com binário pronto e/ou pacote `.deb`**
   - Anexar nas GitHub Releases um binário pré-compilado (ex.: `exitip-linux-amd64`, estático ou compatível com distros comuns) para quem não tem `gcc` no servidor.

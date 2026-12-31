@@ -1,6 +1,7 @@
 CC = gcc
-VERSION ?= 1.1.0
-CFLAGS = -Wall -Wextra -O2 -Iinclude -DEXITIP_VERSION=\"$(VERSION)\"
+VERSION ?= 1.2.0
+CFLAGS ?= -O2
+override CFLAGS += -Wall -Wextra -Iinclude -DEXITIP_VERSION=\"$(VERSION)\"
 
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
@@ -17,7 +18,7 @@ HDRS = $(wildcard $(INCDIR)/*.h)
 all: $(TARGET)
 
 $(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) -o $@ $(OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.c $(HDRS) | $(OBJDIR)
 	$(CC) $(CFLAGS) -c $< -o $@

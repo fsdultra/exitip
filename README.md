@@ -36,6 +36,7 @@ Opções:
 - `-b, --bind <ip>`: endereço IPv4 local em que o servidor escuta (padrão: `0.0.0.0`, todas as interfaces)
 - `-s, --source-port`: inclui a porta de origem do cliente no formato de texto puro (`ip:porta`)
 - `-j, --json`: retorna as respostas em formato JSON
+- `-q, --quiet`: modo silencioso — não grava log por conexão (mantém log de inicialização e erros)
 - `-v, --version`: exibe a versão do programa
 - `-h, --help`: exibe a ajuda
 
@@ -43,9 +44,9 @@ Opções:
 exitip -p 8080 -p 8081 -p 9000
 exitip -p 8080,8081,9090
 exitip -p 8080-8090
-exitip -p 8080,9000-9010 -l 9999            # porta de listagem em 9999 em vez de 65535
-exitip -p 8080,8081 -b 192.168.1.10         # escuta apenas na interface 192.168.1.10 (ex.: só uma WAN)
-exitip -c /etc/exitip/exitip.conf -s  # carrega portas do config e inclui a porta de origem
+exitip -p 8080,9000-9010 -l 9999        # porta de listagem em 9999 em vez de 65535
+exitip -p 8080,8081 -b 192.168.1.10     # escuta apenas na interface 192.168.1.10 (ex.: só uma WAN)
+exitip -c /etc/exitip/exitip.conf -s    # carrega portas do config e inclui a porta de origem
 ```
 
 ### Arquivo de configuração
@@ -94,7 +95,9 @@ Requer Python 3 (apenas biblioteca padrão, sem pacotes extras):
 make test
 ```
 
-Os testes sobem o servidor em portas livres escolhidas automaticamente (sem conflitar com serviços em uso) e validam parsing de `-p` (listas/intervalos/duplicatas), `-c`, precedência de `list-port`, `-b`/`--bind`, `-s`, `-j`, TCP puro, HTTP (`GET`/`HEAD`), coexistência TCP/HTTP, encerramento limpo de conexão (sem TCP RST) e casos de erro na linha de comando e no config.
+Os testes sobem o servidor em portas livres escolhidas automaticamente (sem conflitar com serviços em uso) e validam parsing de `-p` (listas/intervalos/duplicatas), `-c`, precedência de `list-port`, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, TCP puro, HTTP (`GET`/`HEAD`), coexistência TCP/HTTP, encerramento limpo de conexão (sem TCP RST) e casos de erro na linha de comando e no config.
+
+Além disso, o GitHub Actions (`.github/workflows/ci.yml`) compila com `-Werror` e roda `make test` em cada push e pull request — uma vez normal e outra com AddressSanitizer + UndefinedBehaviorSanitizer.
 
 ## Executar como serviço (systemd)
 
@@ -123,7 +126,7 @@ sudo systemctl status exitip
 sudo journalctl -u exitip -f
 ```
 
-Após editar o config ou a unit, execute `sudo systemctl restart exitip` (e `sudo systemctl daemon-reload` se a unit mudou). Para usar opções extras como `-b`, `-s` ou `-j` no serviço, basta adicioná-las ao `ExecStart` em `/etc/systemd/system/exitip.service`.
+Após editar o config ou a unit, execute `sudo systemctl restart exitip` (e `sudo systemctl daemon-reload` se a unit mudou). Para usar opções extras como `-b`, `-s`, `-j` ou `-q` (reduz bastante o volume de logs em servidores expostos) no serviço, basta adicioná-las ao `ExecStart` em `/etc/systemd/system/exitip.service`.
 
 ## TODO / Roadmap
 

@@ -36,6 +36,7 @@ Options:
 - `-b, --bind <ip>`: local IPv4 address to listen on (default: `0.0.0.0`, all interfaces)
 - `-s, --source-port`: include client source port in plain text output (`ip:port`)
 - `-j, --json`: output responses in JSON format
+- `-q, --quiet`: quiet mode — suppress per-connection logs (startup and error logs are still written)
 - `-v, --version`: show program version
 - `-h, --help`: show help
 
@@ -43,9 +44,9 @@ Options:
 exitip -p 8080 -p 8081 -p 9000
 exitip -p 8080,8081,9090
 exitip -p 8080-8090
-exitip -p 8080,9000-9010 -l 9999            # list port on 9999 instead of 65535
-exitip -p 8080,8081 -b 192.168.1.10         # listen only on 192.168.1.10 (e.g., a single WAN link)
-exitip -c /etc/exitip/exitip.conf -s  # load ports from config and include source port
+exitip -p 8080,9000-9010 -l 9999        # list port on 9999 instead of 65535
+exitip -p 8080,8081 -b 192.168.1.10     # listen only on 192.168.1.10 (e.g., a single WAN link)
+exitip -c /etc/exitip/exitip.conf -s    # load ports from config and include source port
 ```
 
 ### Configuration file
@@ -94,7 +95,9 @@ Requires Python 3 (standard library only, no extra packages):
 make test
 ```
 
-The tests start the server on automatically chosen free ports (so they do not clash with running services) and cover `-p` parsing (lists/ranges/duplicates), `-c`, `list-port` precedence, `-b`/`--bind`, `-s`, `-j`, raw TCP, HTTP (`GET`/`HEAD`), TCP/HTTP coexistence, clean connection close (no TCP RST), and CLI/config error cases.
+The tests start the server on automatically chosen free ports (so they do not clash with running services) and cover `-p` parsing (lists/ranges/duplicates), `-c`, `list-port` precedence, `-b`/`--bind`, `-s`, `-j`, `-q`/`--quiet`, raw TCP, HTTP (`GET`/`HEAD`), TCP/HTTP coexistence, clean connection close (no TCP RST), and CLI/config error cases.
+
+In addition, GitHub Actions (`.github/workflows/ci.yml`) builds with `-Werror` and runs `make test` on every push and pull request — once normally and once under AddressSanitizer + UndefinedBehaviorSanitizer.
 
 ## Running as a Service (systemd)
 
@@ -123,7 +126,7 @@ sudo systemctl status exitip
 sudo journalctl -u exitip -f
 ```
 
-After editing the config or unit file, run `sudo systemctl restart exitip` (and `sudo systemctl daemon-reload` if the unit changed). To use extra options such as `-b`, `-s`, or `-j` with the service, add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
+After editing the config or unit file, run `sudo systemctl restart exitip` (and `sudo systemctl daemon-reload` if the unit changed). To use extra options such as `-b`, `-s`, `-j`, or `-q` (greatly reduces log volume on exposed servers) with the service, add them to `ExecStart` in `/etc/systemd/system/exitip.service`.
 
 ## TODO / Roadmap
 

@@ -12,6 +12,7 @@ typedef struct {
     struct in_addr bind_addr;
     int source_port;
     int json;
+    int quiet;
 } server_options_t;
 
 int server_run(const server_options_t *options);

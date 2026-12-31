@@ -12,7 +12,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#define BACKLOG 10
+#define BACKLOG 512
 /* Max time to wait for a client request to distinguish HTTP from raw TCP. */
 #define HTTP_DETECT_TIMEOUT_MS 100
 /* Worst case: 65535 ports of 5 digits + comma, plus JSON wrapper and newline. */
@@ -177,7 +177,9 @@ static void handle_client(int client_fd, int is_list_port, const server_options_
 
     int sport = ntohs(client.sin_port);
     int dport = ntohs(local.sin_port);
-    log_connection(ip, sport, dport);
+    if (!options->quiet) {
+        log_connection(ip, sport, dport);
+    }
 
     const char *body = list_response;
     size_t body_len = list_response_len;

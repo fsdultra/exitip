@@ -9,7 +9,7 @@
 #include <stdlib.h>
 
 #ifndef EXITIP_VERSION
-#define EXITIP_VERSION "1.1.0"
+#define EXITIP_VERSION "1.2.0"
 #endif
 
 static void print_usage(FILE *out, const char *prog) {
@@ -23,6 +23,7 @@ static void print_usage(FILE *out, const char *prog) {
     fprintf(out, "  -b, --bind <ip>          IPv4 address to listen on (default: 0.0.0.0)\n");
     fprintf(out, "  -s, --source-port        Include client source port in plain text (ip:port)\n");
     fprintf(out, "  -j, --json               Output responses in JSON format\n");
+    fprintf(out, "  -q, --quiet              Suppress per-connection logs (startup/errors still shown)\n");
     fprintf(out, "  -v, --version            Show program version\n");
     fprintf(out, "  -h, --help               Show this help message\n");
 }
@@ -35,6 +36,7 @@ int main(int argc, char *argv[]) {
         {"bind", required_argument, NULL, 'b'},
         {"source-port", no_argument, NULL, 's'},
         {"json", no_argument, NULL, 'j'},
+        {"quiet", no_argument, NULL, 'q'},
         {"version", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, 'h'},
         {NULL, 0, NULL, 0}
@@ -46,11 +48,12 @@ int main(int argc, char *argv[]) {
     struct in_addr bind_addr;
     int source_port = 0;
     int json_output = 0;
+    int quiet = 0;
     int opt;
 
     bind_addr.s_addr = htonl(INADDR_ANY);
 
-    while ((opt = getopt_long(argc, argv, "p:c:l:b:sjvh", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "p:c:l:b:sqjvh", long_options, NULL)) != -1) {
         switch (opt) {
         case 'p':
             if (parse_ports_spec(optarg, &ports) != 0) {
@@ -78,6 +81,9 @@ int main(int argc, char *argv[]) {
             break;
         case 'j':
             json_output = 1;
+            break;
+        case 'q':
+            quiet = 1;
             break;
         case 'v':
             printf("exitip %s\n", EXITIP_VERSION);
@@ -128,7 +134,8 @@ int main(int argc, char *argv[]) {
         .list_port = list_port,
         .bind_addr = bind_addr,
         .source_port = source_port,
-        .json = json_output
+        .json = json_output,
+        .quiet = quiet
     };
 
     return server_run(&options) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

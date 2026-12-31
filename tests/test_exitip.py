@@ -124,6 +124,11 @@ class ServerInstance:
             time.sleep(0.02)
         raise AssertionError(f"server did not become ready in time: {self.args}")
 
+    def read_stdout(self):
+        self.stdout_file.flush()
+        self.stdout_file.seek(0)
+        return self.stdout_file.read()
+
     def __exit__(self, exc_type, exc, tb):
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
@@ -158,7 +163,7 @@ class CliTests(unittest.TestCase):
         for flag in ("-h", "--help"):
             r = run_cli(flag)
             self.assertEqual(r.returncode, 0, r.stderr)
-            for opt in ("-p, --port", "-c, --config", "-l, --list-port", "-b, --bind", "-s, --source-port", "-j, --json"):
+            for opt in ("-p, --port", "-c, --config", "-l, --list-port", "-b, --bind", "-s, --source-port", "-j, --json", "-q, --quiet"):
                 self.assertIn(opt, r.stdout)
 
         for flag in ("-v", "--version"):
@@ -330,6 +335,23 @@ class NetworkTests(unittest.TestCase):
                     self.assertEqual(code, 200)
                     self.assertEqual(headers.get("content-type"), "application/json")
                     self.assertEqual(json.loads(body.decode()), {"ports": [p1, p2]})
+
+    def test_quiet_option(self):
+        for flag in ("-q", "--quiet"):
+            with self.subTest(flag=flag):
+                p1, lp = free_ports(2)
+                with ServerInstance("-p", str(p1), "-l", str(lp), flag) as srv:
+                    self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+                    self.assertEqual(http_query(p1)[0], 200)
+                    self.assertEqual(raw_query(lp)[0], f"{p1}\n".encode())
+                    out = srv.read_stdout()
+                    self.assertIn("server listening ports=", out)
+                    self.assertNotIn("tcp src=", out)
+
+        p1, lp = free_ports(2)
+        with ServerInstance("-p", str(p1), "-l", str(lp)) as srv:
+            self.assertEqual(raw_query(p1)[0], b"127.0.0.1\n")
+            self.assertIn("tcp src=", srv.read_stdout())
 
     def test_bind_address_option(self):
         p1, lp = free_ports(2)
